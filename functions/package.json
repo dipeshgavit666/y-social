@@ -1,0 +1,9 @@
+{
+	"name": "ysocial_function",
+	"version": "1.0.0",
+	"main": "index.js",
+	"author": "dipeshgavit.dev@gmail.com",
+	"dependencies": {
+		"@zcatalyst/auth": "latest"
+	}
+}
