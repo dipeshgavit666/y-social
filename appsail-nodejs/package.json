@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "description": "backend for y social app",
   "author": "dipeshgavit.dev@gmail.com",
-  "type": "module",
-  "main": "index.ts",
+  "type": "commonjs",
+  "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",

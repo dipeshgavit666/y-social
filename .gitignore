@@ -3,8 +3,10 @@ node_modules
 .env.*
 !.env.example
 
+.catalystrc
 
 dist/
 build/
 .next/
 out/
+.catalystrc
