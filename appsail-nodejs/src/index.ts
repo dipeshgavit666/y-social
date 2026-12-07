@@ -5,7 +5,10 @@ import cors from "cors";
 const app = express();
 app.use(
   cors({
-    origin: "https://ysocial-client-pdcslwub.onslate.in/",
+    origin: [
+      "https://ysocial-client-pdcslwub.onslate.in",
+      "http://localhost:5173",
+    ],
   }),
 );
 app.use(express.json());
