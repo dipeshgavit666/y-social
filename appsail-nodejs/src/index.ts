@@ -16,7 +16,7 @@ app.get("/health", (_req: Request, res: Response) => {
 // Simple test endpoint used by the frontend
 app.get("/api/hello", (_req: Request, res: Response) => {
   res.status(200).json({
-    message: "Hello from the Y Social backend!",
+    message: "Hello from the Y Social backend!, how are you?",
     service: "appsail",
     timestamp: new Date().toISOString(),
   });
@@ -25,7 +25,7 @@ app.get("/api/hello", (_req: Request, res: Response) => {
 // Catalyst SDK initialization check
 app.get("/", (req: Request, res: Response) => {
   const catalystApp = catalyst.initialize(
-    req as unknown as Record<string, unknown>
+    req as unknown as Record<string, unknown>,
   );
 
   res.status(200).json({
