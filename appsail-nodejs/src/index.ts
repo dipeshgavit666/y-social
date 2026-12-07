@@ -5,8 +5,7 @@ import cors from "cors";
 const app = express();
 app.use(
   cors({
-    origin:
-      "https://ysocial-backend-50048629338.development.catalystappsail.in",
+    origin: "https://ysocial-client-pdcslwub.onslate.in/",
   }),
 );
 app.use(express.json());
