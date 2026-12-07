@@ -1,15 +1,21 @@
 import catalyst from "zcatalyst-sdk-node";
 import express, { Request, Response } from "express";
+import cors from "cors";
 
 const app = express();
-
+app.use(
+  cors({
+    origin:
+      "https://ysocial-backend-50048629338.development.catalystappsail.in",
+  }),
+);
 app.use(express.json());
 
 // Health check
 app.get("/health", (_req: Request, res: Response) => {
   res.status(200).json({
     status: "OK",
-    message: "Y Social API is running...",
+    message: "Y Social API is running. Hello!!",
   });
 });
 

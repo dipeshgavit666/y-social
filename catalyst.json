@@ -5,10 +5,5 @@
       "name": "ysocial-backend"
     }
   ],
-  "slate": [
-    {
-      "name": "ysocial-client",
-      "source": "/home/dipesh/mahoraga/100Xdev/y-social/client"
-    }
-  ]
+  "slate": [{ "name": "ysocial-client", "source": "client" }]
 }
