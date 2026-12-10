@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import "./App.css";
+import { GrainBackground } from "./components/backdrop";
+import { ThemeToggle } from "@/components/theme-switcher";
 
 type BackendResponse = {
   message: string;
@@ -36,34 +38,38 @@ function App() {
   }, [checkBackend]);
 
   return (
-    <main className="app">
-      <h1>Y Social</h1>
-      <p className="subtitle">
-        Frontend (Slate) talking to Y Social backend (AppSail)
-      </p>
+    <div className="relative min-h-dvh">
+      <GrainBackground fixed />
+      <main className="relative z-10 text-foreground">
+        <ThemeToggle />
+        <h1>Y Social</h1>
+        <p className="subtitle">
+          Frontend (Slate) talking to Y Social backend (AppSail)
+        </p>
 
-      <div className="card">
-        <span className="label">API URL</span>
-        <code>{API_URL}</code>
-      </div>
+        <div className="card">
+          <span className="label">API URL</span>
+          <code>{API_URL}</code>
+        </div>
 
-      <div className="card">
-        <span className="label">Backend status</span>
-        {loading && <p>Checking…</p>}
-        {error && <p className="error">Error: {error}</p>}
-        {data && (
-          <>
-            <p className="success">{data.message}</p>
-            <p>Service: {data.service}</p>
-            <p>Time: {data.timestamp}</p>
-          </>
-        )}
-      </div>
+        <div className="card">
+          <span className="label">Backend status</span>
+          {loading && <p>Checking…</p>}
+          {error && <p className="error">Error: {error}</p>}
+          {data && (
+            <>
+              <p className="success">{data.message}</p>
+              <p>Service: {data.service}</p>
+              <p>Time: {data.timestamp}</p>
+            </>
+          )}
+        </div>
 
-      <button type="button" className="counter" onClick={checkBackend}>
-        {loading ? "Checking…" : "Check backend again"}
-      </button>
-    </main>
+        <button type="button" className="counter" onClick={checkBackend}>
+          {loading ? "Checking…" : "Check backend again"}
+        </button>
+      </main>
+    </div>
   );
 }
 
