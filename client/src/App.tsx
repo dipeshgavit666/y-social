@@ -25,7 +25,7 @@ function App() {
           <div className="ml-auto flex items-center gap-1">
             <span className="hidden items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary sm:inline-flex">
               <SparkleIcon weight="fill" className="size-3.5" />
-              Liquid glass beta
+              Beta
             </span>
             <ThemeToggle />
           </div>

@@ -11,6 +11,7 @@ export type Post = {
   id: string
   author: User
   time: string
+  createdAt: number
   content: string
   tags?: string[]
   media?: { gradient: string; label?: string; ratio?: string }
@@ -70,11 +71,16 @@ const users: Record<string, User> = {
   },
 }
 
+const now = Date.now()
+const min = 60 * 1000
+const hr = 60 * min
+
 export const feed: Post[] = [
   {
     id: 'p1',
     author: users.hitesh,
     time: '2m',
+    createdAt: now - 2 * min,
     content:
       'Shipped a new lesson on state machines today. The trick that finally clicked for me: draw the states on paper before writing a single line of code. The diagram becomes the spec.',
     tags: ['buildinpublic', 'react'],
@@ -87,6 +93,7 @@ export const feed: Post[] = [
     id: 'p2',
     author: users.threads,
     time: '18m',
+    createdAt: now - 18 * min,
     content:
       'Liquid glass is more than a blur. The depth comes from three layers: the frosted surface, a thin bright edge on top, and a soft drop shadow underneath. Miss the edge and it looks like fog.',
     media: {
@@ -104,6 +111,7 @@ export const feed: Post[] = [
     id: 'p3',
     author: users.piyush,
     time: '41m',
+    createdAt: now - 41 * min,
     content:
       'Unpopular opinion: your side project does not need a design system on day one. Ship ugly, learn fast, then systematize the parts that survive. Premature polish is just procrastination.',
     tags: ['startup'],
@@ -116,6 +124,7 @@ export const feed: Post[] = [
     id: 'p4',
     author: users.design,
     time: '1h',
+    createdAt: now - 1 * hr,
     content:
       'A quiet UI is a confident UI. Warm near-black background, white type, one cream accent per paragraph. Restraint reads as premium. Everything else is noise.',
     media: {
@@ -133,6 +142,7 @@ export const feed: Post[] = [
     id: 'p5',
     author: users.kai,
     time: '3h',
+    createdAt: now - 3 * hr,
     content:
       'Spent the morning replacing three useEffect calls with a single derived value. The component got shorter by 40 lines and stopped flickering. Derive, do not sync.',
     tags: ['react', 'tips'],

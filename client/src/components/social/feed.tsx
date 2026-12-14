@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import {
   Tabs,
   TabsContent,
@@ -8,10 +9,21 @@ import { ComposeBox } from './compose-box'
 import { PostCard } from './post-card'
 import { feed } from '@/data/mock'
 
+const POST_LIFETIME_MS = 24 * 60 * 60 * 1000
 const followingAuthorIds = new Set(['u-hitesh', 'u-mira', 'u-piyush'])
-const following = feed.filter((p) => p.author && followingAuthorIds.has(p.author.id))
 
 export function Feed() {
+  const [now, setNow] = useState(Date.now())
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const active = feed.filter((p) => now - p.createdAt < POST_LIFETIME_MS)
+  const following = active.filter(
+    (p) => p.author && followingAuthorIds.has(p.author.id),
+  )
   return (
     <section className="flex flex-col gap-4">
       <ComposeBox />
@@ -31,7 +43,7 @@ export function Feed() {
         </div>
 
         <TabsContent value="for-you" className="flex flex-col gap-4">
-          {feed.map((post) => (
+          {active.map((post) => (
             <PostCard key={post.id} post={post} />
           ))}
         </TabsContent>

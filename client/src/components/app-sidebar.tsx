@@ -9,7 +9,7 @@ import {
   SignOutIcon,
   PlusIcon,
   SealCheckIcon,
-} from '@phosphor-icons/react'
+} from "@phosphor-icons/react";
 
 import {
   Sidebar,
@@ -21,20 +21,20 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-} from '@/components/ui/sidebar'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
-import { currentUser } from '@/data/mock'
+} from "@/components/ui/sidebar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { currentUser } from "@/data/mock";
 
 const mainLinks = [
-  { title: 'Home', url: '/', icon: HouseIcon },
-  { title: 'Explore', url: '/explore', icon: CompassIcon },
-  { title: 'Notifications', url: '/notifications', icon: BellIcon, badge: '3' },
-  { title: 'Messages', url: '/messages', icon: EnvelopeIcon, badge: '2' },
-  { title: 'Bookmarks', url: '/bookmarks', icon: BookmarkIcon },
-  { title: 'Profile', url: '/profile', icon: UserIcon },
-]
+  { title: "Home", url: "/", icon: HouseIcon },
+  { title: "Explore", url: "/explore", icon: CompassIcon },
+  { title: "Notifications", url: "/notifications", icon: BellIcon, badge: "3" },
+  { title: "Messages", url: "/messages", icon: EnvelopeIcon, badge: "2" },
+  { title: "Bookmarks", url: "/bookmarks", icon: BookmarkIcon },
+  { title: "Profile", url: "/profile", icon: UserIcon },
+];
 
 export function AppSidebar() {
   return (
@@ -48,7 +48,7 @@ export function AppSidebar() {
             Y
           </div>
           <span className="font-montserrat text-lg font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
-            Y Social
+            Social
           </span>
         </div>
       </SidebarHeader>
@@ -59,13 +59,13 @@ export function AppSidebar() {
 
           <SidebarMenu>
             {mainLinks.map((item) => {
-              const Icon = item.icon
+              const Icon = item.icon;
               return (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton
                     render={<a href={item.url} />}
                     tooltip={item.title}
-                    isActive={item.title === 'Home'}
+                    isActive={item.title === "Home"}
                     className="rounded-xl"
                   >
                     <Icon weight="regular" />
@@ -79,7 +79,7 @@ export function AppSidebar() {
                     )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
-              )
+              );
             })}
           </SidebarMenu>
         </SidebarGroup>
@@ -122,7 +122,7 @@ export function AppSidebar() {
               <Avatar className="ring-2 ring-white/60 dark:ring-white/10">
                 <AvatarFallback
                   className={cn(
-                    'bg-gradient-to-br text-xs font-semibold text-white',
+                    "bg-gradient-to-br text-xs font-semibold text-white",
                     currentUser.tint,
                   )}
                 >
@@ -148,5 +148,5 @@ export function AppSidebar() {
         </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
-  )
+  );
 }

@@ -1,12 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ChatCircleDotsIcon,
   HeartIcon,
   RepeatIcon,
   ChartBarIcon,
-  BookmarkSimpleIcon,
   DotsThreeIcon,
   SealCheckIcon,
+  BookmarkSimpleIcon,
 } from '@phosphor-icons/react'
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -23,9 +23,21 @@ import { cn } from '@/lib/utils'
 import { GlassPanel } from './glass-panel'
 import type { Post } from '@/data/mock'
 
+const POST_LIFETIME_MS = 24 * 60 * 60 * 1000
+
 function formatCount(n: number) {
   if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K`
   return String(n)
+}
+
+function formatRemaining(ms: number) {
+  const total = Math.max(0, Math.ceil(ms / 1000))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  if (h > 0) return `${h}h`
+  if (m > 0) return `${m}m`
+  return `${s}s`
 }
 
 function AvatarBubble({
@@ -89,6 +101,78 @@ function ActionButton({
   )
 }
 
+function TimeLeftRing({
+  createdAt,
+  lifetimeMs,
+}: {
+  createdAt: number
+  lifetimeMs: number
+}) {
+  const [now, setNow] = useState(Date.now())
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const remaining = Math.max(0, createdAt + lifetimeMs - now)
+  const ratio = Math.max(0, Math.min(1, remaining / lifetimeMs))
+  const size = 28
+  const stroke = 2.5
+  const r = (size - stroke) / 2
+  const c = 2 * Math.PI * r
+  const offset = c * (1 - ratio)
+  const urgent = remaining <= 60 * 60 * 1000
+  const label = remaining > 0 ? `Deletes in ${formatRemaining(remaining)}` : 'Expiring soon'
+
+  return (
+    <div
+      className="group/time relative -mr-1 inline-flex items-center justify-center rounded-full px-1 py-1"
+      aria-label={label}
+      title={label}
+      role="img"
+    >
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        className="-rotate-90"
+      >
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          className="stroke-foreground/10"
+          strokeWidth={stroke}
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          className={cn(
+            'transition-[stroke-dashoffset] duration-700 ease-linear',
+            urgent ? 'stroke-amber-500' : 'stroke-primary',
+          )}
+          strokeWidth={stroke}
+          strokeDasharray={c}
+          strokeDashoffset={offset}
+          strokeLinecap="round"
+        />
+      </svg>
+      <span
+        className={cn(
+          'pointer-events-none absolute inset-0 flex items-center justify-center text-[8px] font-semibold tabular-nums',
+          urgent ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground',
+        )}
+      >
+        {remaining > 0 ? formatRemaining(remaining) : '0s'}
+      </span>
+    </div>
+  )
+}
+
 export function PostCard({ post }: { post: Post }) {
   const [liked, setLiked] = useState(false)
   const [reposted, setReposted] = useState(false)
@@ -135,6 +219,10 @@ export function PostCard({ post }: { post: Post }) {
                 <DotsThreeIcon weight="bold" className="size-4" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setBookmarked((v) => !v)}>
+                  <BookmarkSimpleIcon weight={bookmarked ? 'fill' : 'regular'} />
+                  {bookmarked ? 'Remove bookmark' : 'Bookmark'}
+                </DropdownMenuItem>
                 <DropdownMenuItem>Follow @{author.handle}</DropdownMenuItem>
                 <DropdownMenuItem>Mute this conversation</DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -208,16 +296,7 @@ export function PostCard({ post }: { post: Post }) {
               count={post.views}
               hoverClass="hover:text-primary hover:bg-primary/10"
             />
-            <ActionButton
-              icon={
-                <BookmarkSimpleIcon weight={bookmarked ? 'fill' : 'regular'} />
-              }
-              label="Bookmark"
-              active={bookmarked}
-              activeClass="text-primary"
-              hoverClass="hover:text-primary hover:bg-primary/10"
-              onClick={() => setBookmarked((v) => !v)}
-            />
+            <TimeLeftRing createdAt={post.createdAt} lifetimeMs={POST_LIFETIME_MS} />
           </div>
         </div>
       </header>
