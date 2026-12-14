@@ -4,7 +4,7 @@ import "./index.css";
 import { GrainBackground } from "./components/backdrop";
 import App from "./App.tsx";
 import { BrowserRouter, Routes, Route } from "react-router";
-import { ShinyText } from "@/components/shiny-text";
+import { ErrorPage } from "./pages/Error.tsx";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -14,12 +14,7 @@ createRoot(document.getElementById("root")!).render(
         <main className="relative z-10 text-foreground">
           <Routes>
             <Route path="/" element={<App />} />
-            <Route
-              path="/dev"
-              element={
-                <ShinyText>your posts will deleted after 24 hours</ShinyText>
-              }
-            />
+            <Route path="/error" element={<ErrorPage />} />
           </Routes>
         </main>
       </div>

@@ -85,7 +85,7 @@ export const feed: Post[] = [
   },
   {
     id: 'p2',
-    author: users.mira,
+    author: users.threads,
     time: '18m',
     content:
       'Liquid glass is more than a blur. The depth comes from three layers: the frosted surface, a thin bright edge on top, and a soft drop shadow underneath. Miss the edge and it looks like fog.',
@@ -151,4 +151,4 @@ export const trends = [
   { topic: 'Technology', title: '#BuildInPublic', posts: '3,108 posts' },
 ]
 
-export const suggestions: User[] = [users.design, users.kai, users.mira]
+export const suggestions: User[] = [users.design, users.kai, users.threads]

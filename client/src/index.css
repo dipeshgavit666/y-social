@@ -231,10 +231,12 @@
     stroke-dasharray: 1;
     stroke-dashoffset: 0;
     transition: stroke-dashoffset var(--motion-fast) var(--motion-ease) 40ms;
-}
+  }
   @starting-style {
-    stroke-dashoffset: 1;
-}
+    [data-slot='checkbox-indicator'] path {
+      stroke-dashoffset: 1;
+    }
+  }
   [data-slot$='-content'][data-side]:not([data-slot='dialog-content']) {
     transition: opacity var(--motion-enter) var(--motion-ease), scale var(--motion-enter) var(--motion-ease);
 }
@@ -296,37 +298,4 @@
     --motion-exit: 0ms;
     --motion-panel: 0ms;
     }
-}
-  @starting-style {
-    stroke-dashoffset: 1;
-}
-  @starting-style {
-    stroke-dashoffset: 1;
-}
-  @starting-style {
-    stroke-dashoffset: 1;
-}
-  @starting-style {
-    stroke-dashoffset: 1;
-}
-  @starting-style {
-    stroke-dashoffset: 1;
-}
-  @starting-style {
-    stroke-dashoffset: 1;
-}
-  @starting-style {
-    stroke-dashoffset: 1;
-}
-  @starting-style {
-    stroke-dashoffset: 1;
-}
-  @starting-style {
-    stroke-dashoffset: 1;
-}
-  @starting-style {
-    stroke-dashoffset: 1;
-}
-  @starting-style {
-    stroke-dashoffset: 1;
 }

@@ -9,7 +9,7 @@ import { PostCard } from './post-card'
 import { feed } from '@/data/mock'
 
 const followingAuthorIds = new Set(['u-hitesh', 'u-mira', 'u-piyush'])
-const following = feed.filter((p) => followingAuthorIds.has(p.author.id))
+const following = feed.filter((p) => p.author && followingAuthorIds.has(p.author.id))
 
 export function Feed() {
   return (
