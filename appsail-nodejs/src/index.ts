@@ -1,8 +1,10 @@
 import catalyst from "zcatalyst-sdk-node";
 import express, { Request, Response } from "express";
 import cors from "cors";
+import { connectDB } from "./config/db";
 
 const app = express();
+
 app.use(
   cors({
     origin: [
@@ -11,6 +13,7 @@ app.use(
     ],
   }),
 );
+
 app.use(express.json());
 
 // Health check
@@ -21,16 +24,16 @@ app.get("/health", (_req: Request, res: Response) => {
   });
 });
 
-// Simple test endpoint used by the frontend
+// Test endpoint
 app.get("/api/hello", (_req: Request, res: Response) => {
   res.status(200).json({
-    message: "Hello from the Y Social backend!, how are you?",
+    message: "Hello from the Y Social backend!",
     service: "appsail",
     timestamp: new Date().toISOString(),
   });
 });
 
-// Catalyst SDK initialization check
+// Catalyst SDK initialization
 app.get("/", (req: Request, res: Response) => {
   const catalystApp = catalyst.initialize(
     req as unknown as Record<string, unknown>,
@@ -42,12 +45,22 @@ app.get("/", (req: Request, res: Response) => {
   });
 });
 
-const PORT = Number(process.env.X_ZOHO_CATALYST_LISTEN_PORT) || 9000;
+// Start server only after MongoDB connects
+async function startServer() {
+  try {
+    await connectDB();
 
-const server = app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Server running on http://localhost:${PORT}`);
-});
+    console.log("MongoDB connected successfully");
 
-process.on("SIGTERM", () => {
-  server.close(() => process.exit(0));
-});
+    const PORT = Number(process.env.X_ZOHO_CATALYST_LISTEN_PORT) || 9000;
+
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+  } catch (error) {
+    console.error("MongoDB connection failed:", error);
+    process.exit(1);
+  }
+}
+
+startServer();
