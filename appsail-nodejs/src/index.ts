@@ -2,6 +2,7 @@ import catalyst from "zcatalyst-sdk-node";
 import express, { Request, Response } from "express";
 import cors from "cors";
 import { connectDB } from "./config/db";
+import "dotenv/config";
 
 const app = express();
 
@@ -50,7 +51,7 @@ async function startServer() {
   try {
     await connectDB();
 
-    console.log("MongoDB connected successfully");
+    console.log("MongoDB connected successfully! Starting server...");
 
     const PORT = Number(process.env.X_ZOHO_CATALYST_LISTEN_PORT) || 9000;
 
