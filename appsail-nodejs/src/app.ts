@@ -17,6 +17,7 @@ app.use(
       "https://ysocial-client-pdcslwub.onslate.in",
       "http://localhost:5173",
     ],
+    credentials: true,
   }),
 );
 
