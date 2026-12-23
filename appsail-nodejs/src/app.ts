@@ -14,6 +14,7 @@ const app = express();
 app.use(
   cors({
     origin: [
+      "https://ysocial.onslate.in/",
       "https://ysocial-client-pdcslwub.onslate.in",
       "http://localhost:5173",
     ],

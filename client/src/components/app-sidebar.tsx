@@ -44,9 +44,12 @@ export function AppSidebar() {
     >
       <SidebarHeader>
         <div className="flex items-center gap-2 p-1">
-          <div className="flex size-9 items-center justify-center rounded-xl bg-gradient-to-br from-orange-400 to-rose-500 font-montserrat text-lg font-bold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.5),0_6px_16px_-6px_rgb(244_114_64/0.7)]">
-            Y
-          </div>
+          <img
+            src="/assets/logo.svg"
+            alt="Y Social"
+            className="size-9 shrink-0 object-contain"
+          />
+
           <span className="font-montserrat text-lg font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
             Social
           </span>

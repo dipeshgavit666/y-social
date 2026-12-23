@@ -9,4 +9,4 @@ dist/
 build/
 .next/
 out/
-.catalystrc
+catalyst-debug.log
