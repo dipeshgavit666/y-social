@@ -10,8 +10,11 @@ import { ThemeToggle } from "@/components/theme-switcher";
 import { Feed } from "@/components/social/feed";
 import { RightRail } from "@/components/social/right-rail";
 import { SparkleIcon } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, type ApiUser } from "@/lib/api";
+import { useLocation } from "react-router";
+import { BookmarksPage, ExplorePage, MessagesPage, NotificationsPage, ProfilePage, SettingsPage } from "@/pages/SocialPages";
+import type { ApiPost } from "@/lib/api";
 
 function AuthDialog({ open, onClose, onSuccess }: { open: boolean; onClose: () => void; onSuccess: (user: ApiUser) => void }) {
   const [username, setUsername] = useState("");
@@ -36,10 +39,22 @@ function AuthDialog({ open, onClose, onSuccess }: { open: boolean; onClose: () =
 }
 
 function App() {
+  const location = useLocation();
   const [user, setUser] = useState<ApiUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => { try { const value = JSON.parse(localStorage.getItem('ysocial.bookmarks.v1') ?? '[]'); return Array.isArray(value) ? value : [] } catch { return [] } });
+  const [knownPosts, setKnownPosts] = useState<ApiPost[]>([]);
+  const page = location.pathname.split('/').filter(Boolean)[0] ?? 'home';
+  const title = ({ home: 'Home', explore: 'Explore', notifications: 'Notifications', messages: 'Messages', bookmarks: 'Bookmarks', profile: 'Profile', settings: 'Settings' } as Record<string, string>)[page] ?? 'Y Social';
+  const bookmarkedPosts = useMemo(() => knownPosts.filter(post => bookmarkedIds.includes(post._id)), [knownPosts, bookmarkedIds]);
 
   useEffect(() => { void api.me().then(({ user: nextUser }) => setUser(nextUser)).catch(() => setUser(null)); }, []);
+  useEffect(() => { void api.feed().then(({ posts }) => setKnownPosts(posts)).catch(() => undefined); const sync = () => { try { const value = JSON.parse(localStorage.getItem('ysocial.bookmarks.v1') ?? '[]'); setBookmarkedIds(Array.isArray(value) ? value : []) } catch { setBookmarkedIds([]) } }; window.addEventListener('ysocial:bookmarks', sync); return () => window.removeEventListener('ysocial:bookmarks', sync) }, []);
+  useEffect(() => { localStorage.setItem('ysocial.bookmarks.v1', JSON.stringify(bookmarkedIds)); }, [bookmarkedIds]);
+
+  function toggleLike(post: ApiPost) {
+    void api.like(post._id).then(result => setKnownPosts(posts => posts.map(item => item._id === post._id ? { ...item, isLiked: result.isLiked, likesCount: result.likesCount } : item))).catch(() => undefined);
+  }
 
   async function signOut() {
     await api.logout().catch(() => undefined);
@@ -53,7 +68,7 @@ function App() {
       <SidebarInset className="bg-transparent">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-white/30 bg-white/30 px-4 backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.03]">
           <SidebarTrigger className="text-foreground" />
-          <h1 className="font-montserrat text-base font-semibold tracking-tight">Home</h1>
+          <h1 className="font-montserrat text-base font-semibold tracking-tight">{title}</h1>
           <div className="ml-auto flex items-center gap-1">
             {user ? <span className="mr-2 hidden text-sm text-muted-foreground sm:inline">@{user.username}</span> : <button onClick={() => setAuthOpen(true)} className="mr-2 rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-foreground">Sign in</button>}
             <span className="hidden items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary sm:inline-flex">
@@ -66,9 +81,15 @@ function App() {
 
         <main className="mx-auto flex w-full max-w-6xl gap-6 px-3 py-4 sm:px-6">
           <div className="mx-auto w-full max-w-xl flex-1 lg:mx-0">
-            <Feed user={user} onSignIn={() => setAuthOpen(true)} />
+            {page === 'home' && <Feed user={user} onSignIn={() => setAuthOpen(true)} />}
+            {page === 'explore' && <ExplorePage user={user} onLike={toggleLike} />}
+            {page === 'profile' && <ProfilePage key={location.pathname} user={user} onSignIn={() => setAuthOpen(true)} onLike={toggleLike} onUpdate={setUser} />}
+            {page === 'messages' && <MessagesPage user={user} />}
+            {page === 'notifications' && <NotificationsPage user={user} />}
+            {page === 'bookmarks' && <BookmarksPage posts={bookmarkedPosts} user={user} onLike={toggleLike} />}
+            {page === 'settings' && <SettingsPage user={user} onSignIn={() => setAuthOpen(true)} onSignOut={() => void signOut()} />}
           </div>
-            <RightRail user={user} onSignIn={() => setAuthOpen(true)} />
+          {page === 'home' && <RightRail user={user} onSignIn={() => setAuthOpen(true)} />}
         </main>
       </SidebarInset>
       <AuthDialog open={authOpen} onClose={() => setAuthOpen(false)} onSuccess={setUser} />

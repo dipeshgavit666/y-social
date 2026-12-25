@@ -2,7 +2,9 @@
 	"command": "node dist/index.js",
 	"build_path": "./",
 	"stack": "node24",
-	"env_variables": {},
+	"env_variables": {
+		"NODE_ENV": "production"
+	},
 	"memory": 256,
 	"scripts": {}
 }

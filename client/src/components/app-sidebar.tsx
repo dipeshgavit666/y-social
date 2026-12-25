@@ -25,6 +25,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ApiUser } from "@/lib/api";
+import { useLocation, useNavigate } from "react-router";
 
 const mainLinks = [
   { title: "Home", url: "/", icon: HouseIcon },
@@ -36,6 +37,8 @@ const mainLinks = [
 ];
 
 export function AppSidebar({ user, onSignIn, onSignOut }: { user: ApiUser | null; onSignIn: () => void; onSignOut: () => void }) {
+  const location = useLocation();
+  const navigate = useNavigate();
   return (
     <Sidebar
       collapsible="icon"
@@ -65,9 +68,9 @@ export function AppSidebar({ user, onSignIn, onSignOut }: { user: ApiUser | null
               return (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton
-                    render={<a href={item.url} />}
+                    render={<a href={item.title === 'Profile' && user ? `/profile/${user.username}` : item.url} onClick={(event) => { event.preventDefault(); navigate(item.title === 'Profile' && user ? `/profile/${user.username}` : item.url) }} />}
                     tooltip={item.title}
-                    isActive={item.title === "Home"}
+                    isActive={item.url === '/' ? location.pathname === '/' : location.pathname.startsWith(item.url)}
                     className="rounded-xl"
                   >
                     <Icon weight="regular" />
@@ -87,7 +90,7 @@ export function AppSidebar({ user, onSignIn, onSignOut }: { user: ApiUser | null
         </SidebarGroup>
 
         <div className="px-3 group-data-[collapsible=icon]:px-1">
-          <Button className="w-full gap-2" size="lg">
+          <Button className="w-full gap-2" size="lg" onClick={() => { if (!user) onSignIn(); else navigate('/'); }}>
             <PlusIcon weight="bold" className="size-4" />
             <span className="group-data-[collapsible=icon]:hidden">Post</span>
           </Button>

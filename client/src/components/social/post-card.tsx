@@ -19,7 +19,8 @@ import { cn } from '@/lib/utils'
 
 import { GlassPanel } from './glass-panel'
 import type { ApiPost, ApiUser } from '@/lib/api'
-import { postTime } from '@/lib/api'
+import { api, postTime } from '@/lib/api'
+import { Textarea } from '@/components/ui/textarea'
 
 const POST_LIFETIME_MS = 24 * 60 * 60 * 1000
 
@@ -172,8 +173,33 @@ function TimeLeftRing({
   )
 }
 
-export function PostCard({ post, currentUser, onLike, onDelete }: { post: ApiPost; currentUser: ApiUser | null; onLike: () => void; onDelete: () => void }) {
-  const [bookmarked, setBookmarked] = useState(false)
+export function PostCard({ post, currentUser, onLike, onDelete, bookmarked = false, onBookmark }: { post: ApiPost; currentUser: ApiUser | null; onLike: () => void; onDelete: () => void; bookmarked?: boolean; onBookmark?: () => void }) {
+  const [localBookmarked, setLocalBookmarked] = useState(() => { try { return (JSON.parse(localStorage.getItem('ysocial.bookmarks.v1') ?? '[]') as string[]).includes(post._id) } catch { return false } })
+  const [showReplies, setShowReplies] = useState(false)
+  const [replies, setReplies] = useState<ApiPost[]>([])
+  const [replyText, setReplyText] = useState('')
+  const [replyError, setReplyError] = useState('')
+  const [sendingReply, setSendingReply] = useState(false)
+  const isBookmarked = bookmarked || localBookmarked
+  function toggleBookmark() {
+    const ids = (() => { try { return JSON.parse(localStorage.getItem('ysocial.bookmarks.v1') ?? '[]') as string[] } catch { return [] } })()
+    const next = ids.includes(post._id) ? ids.filter(id => id !== post._id) : [...ids, post._id]
+    localStorage.setItem('ysocial.bookmarks.v1', JSON.stringify(next)); setLocalBookmarked(next.includes(post._id)); onBookmark?.(); window.dispatchEvent(new Event('ysocial:bookmarks'))
+  }
+  async function toggleReplies() {
+    const next = !showReplies; setShowReplies(next)
+    if (next && replies.length === 0 && post.repliesCount > 0) {
+      try { const result = await api.replies(post._id); setReplies(result.replies) } catch (error) { setReplyError(error instanceof Error ? error.message : 'Could not load replies.') }
+    }
+  }
+  async function sendReply() {
+    if (!currentUser) { setReplyError('Sign in to reply.'); return }
+    if (!replyText.trim()) return
+    setSendingReply(true); setReplyError('')
+    try { const result = await api.createReply(post._id, replyText.trim()); setReplies(current => [result.reply, ...current]); setReplyText('') }
+    catch (error) { setReplyError(error instanceof Error ? error.message : 'Could not send reply.') }
+    finally { setSendingReply(false) }
+  }
   const author = {
     name: `@${post.owner.username}`,
     handle: post.owner.username,
@@ -217,9 +243,9 @@ export function PostCard({ post, currentUser, onLike, onDelete }: { post: ApiPos
                 <DotsThreeIcon weight="bold" className="size-4" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => setBookmarked((v) => !v)}>
-                  <BookmarkSimpleIcon weight={bookmarked ? 'fill' : 'regular'} />
-                  {bookmarked ? 'Remove bookmark' : 'Bookmark'}
+                <DropdownMenuItem onClick={toggleBookmark}>
+                  <BookmarkSimpleIcon weight={isBookmarked ? 'fill' : 'regular'} />
+                  {isBookmarked ? 'Remove bookmark' : 'Bookmark'}
                 </DropdownMenuItem>
                 {isOwner && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onClick={onDelete}>Delete post</DropdownMenuItem></>}
               </DropdownMenuContent>
@@ -236,6 +262,7 @@ export function PostCard({ post, currentUser, onLike, onDelete }: { post: ApiPos
               label="Reply"
               count={formatCount(post.repliesCount)}
               hoverClass="hover:text-sky-500 hover:bg-sky-500/10"
+              onClick={() => void toggleReplies()}
             />
             <ActionButton
               icon={<HeartIcon weight={post.isLiked ? 'fill' : 'regular'} />}
@@ -248,6 +275,12 @@ export function PostCard({ post, currentUser, onLike, onDelete }: { post: ApiPos
             />
             <TimeLeftRing createdAt={createdAt} lifetimeMs={POST_LIFETIME_MS} />
           </div>
+          {showReplies && <div className="mt-3 border-t border-border/60 pt-3">
+            <div className="flex flex-col gap-2">{replies.map(reply => <div key={reply._id} className="rounded-xl bg-muted/50 px-3 py-2"><span className="text-xs font-semibold">@{reply.owner.username}</span><p className="mt-1 whitespace-pre-wrap text-sm">{reply.content}</p></div>)}</div>
+            {post.repliesCount > replies.length && <button className="mt-2 text-xs text-primary hover:underline" onClick={() => void api.replies(post._id).then(result => setReplies(result.replies)).catch(error => setReplyError(error instanceof Error ? error.message : 'Could not load replies.'))}>Load replies</button>}
+            <div className="mt-3 flex items-end gap-2"><Textarea value={replyText} onChange={event => setReplyText(event.target.value)} maxLength={3000} placeholder={currentUser ? 'Write a reply…' : 'Sign in to reply'} className="min-h-10 flex-1"/><Button size="sm" disabled={!replyText.trim() || sendingReply} onClick={() => void sendReply()}>{sendingReply ? 'Sending…' : 'Reply'}</Button></div>
+            {replyError && <p role="alert" className="mt-2 text-xs text-destructive">{replyError}</p>}
+          </div>}
         </div>
       </header>
     </GlassPanel>
