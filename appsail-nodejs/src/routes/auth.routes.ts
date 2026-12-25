@@ -1,7 +1,7 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 
-import { login, logout } from "../controllers/auth.controllers";
+import { login, logout, register } from "../controllers/auth.controllers";
 
 const router = Router();
 
@@ -16,6 +16,7 @@ const authLimiter = rateLimit({
 });
 
 router.post("/login", authLimiter, login);
+router.post("/register", authLimiter, register);
 router.post("/logout", authLimiter, logout);
 
 export default router;

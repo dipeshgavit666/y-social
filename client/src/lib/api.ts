@@ -7,6 +7,7 @@ const API_URL = (import.meta.env.VITE_API_URL ?? "")
 export type ApiUser = {
   id: string;
   username: string;
+  email?: string;
   bio?: string;
   profilePicture?: string;
 };
@@ -60,10 +61,15 @@ export const api = {
       user: { ...result.user, id: result.user.id ?? result.user._id ?? "" },
     };
   },
-  login: (username: string, password: string) =>
+  login: (emailOrUsername: string, password: string) =>
     request<{ user: ApiUser; isNewUser: boolean }>("/v1/auth/login", {
       method: "POST",
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ email: emailOrUsername, password }),
+    }),
+  register: (email: string, username: string, password: string) =>
+    request<{ user: ApiUser; isNewUser: boolean }>("/v1/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ email, username, password }),
     }),
   logout: () => request<void>("/v1/auth/logout", { method: "POST" }),
   feed: () => request<{ posts: ApiPost[] }>("/v1/posts/feed?limit=50"),
