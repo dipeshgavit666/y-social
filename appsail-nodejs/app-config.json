@@ -6,5 +6,7 @@
 		"NODE_ENV": "production"
 	},
 	"memory": 256,
-	"scripts": {}
+	"scripts": {
+		"predeploy": "npm run build"
+	}
 }
