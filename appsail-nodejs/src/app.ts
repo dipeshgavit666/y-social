@@ -15,18 +15,22 @@ const configuredOrigins = (process.env.CORS_ORIGIN ?? "")
   .map((origin) => origin.trim().replace(/\/$/, ""))
   .filter(Boolean);
 const allowedOrigins = new Set([
+  "https://ysocial.onslate.in",
   "http://localhost:5173",
   "http://127.0.0.1:5173",
-  "https://ysocial.onslate.in",
   ...configuredOrigins,
 ]);
 
-app.use(
-  cors({
-    origin: [...allowedOrigins],
-    credentials: true,
-  }),
-);
+if (process.env.NODE_ENV !== "production") {
+  app.use(
+    cors({
+      origin: [...allowedOrigins],
+      credentials: true,
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Authorization"],
+    }),
+  );
+}
 
 app.use(express.json({ limit: "16kb" }));
 app.use(express.urlencoded({ extended: true, limit: "16kb" }));
@@ -54,7 +58,7 @@ app.get("/", (req: Request, res: Response) => {
 });
 
 app.use("/api/v1/healthcheck", healthCheckRouter);
-app.use("/api/auth", authRoutes);
+app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/posts", postRouter);
 app.use("/api/v1/user", userRouter);
 
