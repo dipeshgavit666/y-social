@@ -3,16 +3,11 @@ import mongoose, { Document, Types, Schema } from "mongoose";
 export interface IUser extends Document {
   _id: Types.ObjectId;
   username: string;
-  email: string;
+  email?: string;
   password: string;
   bio: string;
   profilePicture: string;
-  publicId?: string;
-  followers?: Types.ObjectId[];
-  following?: Types.ObjectId[];
-  posts?: Types.ObjectId[];
-  replies?: Types.ObjectId[];
-  reposts?: Types.ObjectId[];
+  profilePicturePublicId: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -23,50 +18,36 @@ const userSchema = new Schema<IUser>(
       type: String,
       required: true,
       unique: true,
+      lowercase: true,
+      trim: true,
+      minlength: 3,
+      maxlength: 30,
+      match: /^[a-z0-9_]+$/,
     },
-    email: { type: String, required: true, unique: true },
+    email: {
+      type: String,
+      unique: true,
+      lowercase: true,
+      trim: true,
+    },
     password: {
       type: String,
       required: true,
+      select: false,
     },
     bio: {
       type: String,
       default: "",
+      maxlength: 160,
+      trim: true,
     },
     profilePicture: {
       type: String,
       default: "",
     },
-    followers: [
-      {
-        type: Schema.Types.ObjectId,
-        ref: "User",
-      },
-    ],
-    following: [
-      {
-        type: Schema.Types.ObjectId,
-        ref: "User",
-      },
-    ],
-    posts: [
-      {
-        type: Schema.Types.ObjectId,
-        ref: "Post",
-      },
-    ],
-    replies: [
-      {
-        type: Schema.Types.ObjectId,
-        ref: "Reply",
-      },
-    ],
-    reposts: [
-      {
-        type: Schema.Types.ObjectId,
-        ref: "Repost",
-      },
-    ],
+    profilePicturePublicId: {
+      type: String,
+    },
   },
   { timestamps: true },
 );

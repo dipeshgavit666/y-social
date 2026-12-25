@@ -1,17 +1,28 @@
 import { Router } from "express";
-import { requireAuth } from "../middlewares/auth.middleware";
+
 import {
   getMe,
   getUserByUsername,
   updateMyProfile,
+  getUserFollowers,
+  getUserFollowing,
+  getUserPosts,
+  getUserReplies,
   deleteMyAccount,
 } from "../controllers/user.controllers";
+
+import { requireAuth, optionalAuth } from "../middlewares/auth.middleware";
 
 const router = Router();
 
 router.get("/me", requireAuth, getMe);
 router.patch("/me", requireAuth, updateMyProfile);
 router.delete("/me", requireAuth, deleteMyAccount);
-router.get("/:username", getUserByUsername);
+
+router.get("/:username", optionalAuth, getUserByUsername);
+router.get("/:username/followers", getUserFollowers);
+router.get("/:username/following", getUserFollowing);
+router.get("/:username/posts", getUserPosts);
+router.get("/:username/replies", getUserReplies);
 
 export default router;

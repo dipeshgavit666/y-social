@@ -1,14 +1,21 @@
 import { Router } from "express";
-import { rateLimit } from "express-rate-limit";
-import { login } from "../controllers/auth.controllers";
+import rateLimit from "express-rate-limit";
+
+import { login, logout } from "../controllers/auth.controllers";
 
 const router = Router();
 
-const loginLimiter = rateLimit({
+const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message: "Too many attempts. Try again later.",
+  },
 });
 
-router.post("/login", loginLimiter, login);
+router.post("/login", authLimiter, login);
+router.post("/logout", authLimiter, logout);
 
 export default router;

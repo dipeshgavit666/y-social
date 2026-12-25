@@ -1,61 +1,352 @@
 import type { Request, Response } from "express";
 import { User } from "../models/user.models";
+import { Follow } from "../models/follow.models";
+import { Post } from "../models/post.models";
 
-const EDITABLE_FIELDS = ["name", "bio", "avatarUrl"] as const;
+const PUBLIC_FIELDS = "username bio profilePicture createdAt";
+
+const PRIVATE_FIELDS = "username email bio profilePicture createdAt updatedAt";
+
+const EDITABLE_FIELDS = ["username", "bio"] as const;
+
+// Pagination helper
+function getPagination(req: Request) {
+  const page = Math.max(1, parseInt(String(req.query.page), 10) || 1);
+
+  const limit = Math.min(
+    50,
+    Math.max(1, parseInt(String(req.query.limit), 10) || 20),
+  );
+
+  const skip = (page - 1) * limit;
+
+  return { page, limit, skip };
+}
 
 export async function getMe(req: Request, res: Response) {
-  const user = await User.findById(res.locals.userId).select("-password");
+  const user = await User.findById(res.locals.userId).select(PRIVATE_FIELDS);
+
   if (!user) {
     res.status(404).json({ message: "User not found" });
     return;
   }
-  res.json({ user });
+
+  res.status(200).json({ user });
 }
 
+// Get public user profile
 export async function getUserByUsername(req: Request, res: Response) {
   const user = await User.findOne({
-    username: String(req.params.username).toLowerCase(),
-  }).select("username name bio avatarUrl");
+    username: String(req.params.username).trim().toLowerCase(),
+  }).select(PUBLIC_FIELDS);
 
   if (!user) {
     res.status(404).json({ message: "User not found" });
     return;
   }
-  res.json({ user });
+
+  const currentUserId = res.locals.userId;
+
+  const isOwnProfile = user._id.toString() === String(currentUserId);
+
+  const [
+    followersCount,
+    followingCount,
+    postsCount,
+    repliesCount,
+    followRelationship,
+  ] = await Promise.all([
+    Follow.countDocuments({
+      following: user._id,
+    }),
+
+    Follow.countDocuments({
+      follower: user._id,
+    }),
+
+    Post.countDocuments({
+      owner: user._id,
+      parentPost: null,
+    }),
+
+    Post.countDocuments({
+      owner: user._id,
+      parentPost: { $ne: null },
+    }),
+
+    currentUserId && !isOwnProfile
+      ? Follow.exists({
+          follower: currentUserId,
+          following: user._id,
+        })
+      : Promise.resolve(null),
+  ]);
+
+  res.status(200).json({
+    user,
+    stats: {
+      followersCount,
+      followingCount,
+      postsCount,
+      repliesCount,
+    },
+    relationship: {
+      isOwnProfile,
+      isFollowing: Boolean(followRelationship),
+    },
+  });
 }
 
+// Update profile
 export async function updateMyProfile(req: Request, res: Response) {
-  const updates: Record<string, string> = {};
+  const updates: Partial<Record<(typeof EDITABLE_FIELDS)[number], string>> = {};
 
   for (const field of EDITABLE_FIELDS) {
     const value = req.body?.[field];
-    if (typeof value === "string") updates[field] = value.trim();
+
+    if (typeof value === "string") {
+      updates[field] = value.trim();
+    }
   }
 
   if (Object.keys(updates).length === 0) {
-    res.status(400).json({ message: "Nothing to update" });
+    res.status(400).json({
+      message: "Nothing to update",
+    });
     return;
   }
 
-  const user = await User.findByIdAndUpdate(
-    res.locals.userId,
-    { $set: updates },
-    { returnDocument: "after", runValidators: true },
-  ).select("-password");
+  try {
+    const user = await User.findByIdAndUpdate(
+      res.locals.userId,
+      { $set: updates },
+      {
+        returnDocument: "after",
+        runValidators: true,
+      },
+    ).select(PRIVATE_FIELDS);
+
+    if (!user) {
+      res.status(404).json({
+        message: "User not found",
+      });
+      return;
+    }
+
+    res.status(200).json({ user });
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === 11000
+    ) {
+      res.status(409).json({
+        message: "Username already taken",
+      });
+      return;
+    }
+
+    throw error;
+  }
+}
+
+// Get user's followers
+export async function getUserFollowers(req: Request, res: Response) {
+  const user = await User.findOne({
+    username: String(req.params.username).trim().toLowerCase(),
+  }).select("_id");
 
   if (!user) {
     res.status(404).json({ message: "User not found" });
     return;
   }
-  res.json({ user });
+
+  const { page, limit, skip } = getPagination(req);
+
+  const [followers, total] = await Promise.all([
+    Follow.find({ following: user._id })
+      .populate("follower", PUBLIC_FIELDS)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+
+    Follow.countDocuments({
+      following: user._id,
+    }),
+  ]);
+
+  res.status(200).json({
+    followers: followers.map((follow) => follow.follower),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      hasMore: page * limit < total,
+    },
+  });
 }
 
+// Get users followed by a user
+export async function getUserFollowing(req: Request, res: Response) {
+  const user = await User.findOne({
+    username: String(req.params.username).trim().toLowerCase(),
+  }).select("_id");
+
+  if (!user) {
+    res.status(404).json({ message: "User not found" });
+    return;
+  }
+
+  const { page, limit, skip } = getPagination(req);
+
+  const [following, total] = await Promise.all([
+    Follow.find({ follower: user._id })
+      .populate("following", PUBLIC_FIELDS)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+
+    Follow.countDocuments({
+      follower: user._id,
+    }),
+  ]);
+
+  res.status(200).json({
+    following: following.map((follow) => follow.following),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      hasMore: page * limit < total,
+    },
+  });
+}
+
+export async function getUserPosts(req: Request, res: Response) {
+  const user = await User.findOne({
+    username: String(req.params.username).trim().toLowerCase(),
+  }).select("_id");
+
+  if (!user) {
+    res.status(404).json({ message: "User not found" });
+    return;
+  }
+
+  const { page, limit, skip } = getPagination(req);
+
+  const filter = {
+    owner: user._id,
+    parentPost: null,
+  };
+
+  const [posts, total] = await Promise.all([
+    Post.find(filter)
+      .select("-imagePublicId -__v")
+      .populate("owner", PUBLIC_FIELDS)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+
+    Post.countDocuments(filter),
+  ]);
+
+  res.status(200).json({
+    posts,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      hasMore: page * limit < total,
+    },
+  });
+}
+
+export async function getUserReplies(req: Request, res: Response) {
+  const user = await User.findOne({
+    username: String(req.params.username).trim().toLowerCase(),
+  }).select("_id");
+
+  if (!user) {
+    res.status(404).json({ message: "User not found" });
+    return;
+  }
+
+  const { page, limit, skip } = getPagination(req);
+
+  const filter = {
+    owner: user._id,
+    parentPost: { $ne: null },
+  };
+
+  const [replies, total] = await Promise.all([
+    Post.find(filter)
+      .select("-imagePublicId -__v")
+      .populate("owner", PUBLIC_FIELDS)
+      .populate({
+        path: "parentPost",
+        select: "owner content imageUrl createdAt",
+        populate: {
+          path: "owner",
+          select: PUBLIC_FIELDS,
+        },
+      })
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+
+    Post.countDocuments(filter),
+  ]);
+
+  res.status(200).json({
+    replies,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      hasMore: page * limit < total,
+    },
+  });
+}
+
+// Delete authenticated user's account
 export async function deleteMyAccount(req: Request, res: Response) {
-  await User.findByIdAndDelete(res.locals.userId);
+  const userId = res.locals.userId;
+
+  const user = await User.findById(userId).select("_id");
+
+  if (!user) {
+    res.status(404).json({
+      message: "User not found",
+    });
+    return;
+  }
+
+  await Follow.deleteMany({
+    $or: [{ follower: userId }, { following: userId }],
+  });
+
+  await Post.updateMany({ likes: userId }, { $pull: { likes: userId } });
+
+  await Post.deleteMany({
+    owner: userId,
+  });
+
+  await User.findByIdAndDelete(userId);
+
   res.clearCookie("access_token", {
     httpOnly: true,
     secure: true,
     sameSite: "none",
   });
+
   res.status(204).end();
 }
