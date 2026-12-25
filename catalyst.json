@@ -1,9 +1,20 @@
 {
+  "functions": {
+    "targets": [
+      "ysocial_function"
+    ],
+    "source": "functions"
+  },
   "appsail": [
     {
       "source": "appsail-nodejs",
       "name": "ysocial-backend"
     }
   ],
-  "slate": [{ "name": "ysocial-client", "source": "client" }]
+  "slate": [
+    {
+      "name": "ysocial-client",
+      "source": "client"
+    }
+  ]
 }
