@@ -1,7 +1,6 @@
 import type { Request, Response } from "express";
 import { Types } from "mongoose";
 import { distributePost } from "../services/feed.service";
-import { Follow } from "../models/follow.models";
 import { Feed } from "../models/feed.models";
 import { Post } from "../models/post.models";
 
@@ -197,74 +196,6 @@ export async function getFeed(req: Request, res: Response) {
         currentUserId &&
         likes.some((id) => String(id) === String(currentUserId)),
       ),
-    };
-  });
-
-  res.status(200).json({
-    posts: formattedPosts,
-    pagination: paginationMeta(page, limit, total),
-  });
-}
-
-// Get following feed
-export async function getFollowingFeed(req: Request, res: Response) {
-  const userId = new Types.ObjectId(res.locals.userId);
-  const { page, limit, skip } = getPagination(req);
-  const relationships = await Follow.find({ follower: userId })
-    .select("following -_id")
-    .lean();
-  const allowedAuthors = [
-    userId,
-    ...relationships.map((relationship) => relationship.following),
-  ];
-  const filter = {
-    user: userId,
-    author: { $in: allowedAuthors },
-    expiresAt: { $gt: new Date() },
-  };
-  const [posts, total] = await Promise.all([
-    Feed.find(filter)
-      .select("post createdAt")
-      .sort({ createdAt: -1, _id: -1 })
-      .skip(skip)
-      .limit(limit)
-      .lean(),
-
-    Feed.countDocuments(filter),
-  ]);
-
-  const postIds = posts.map((entry) => entry.post);
-  const activePosts = await Post.find({
-    _id: { $in: postIds },
-    parentPost: null,
-    ...activePostsFilter(),
-  })
-    .select(PUBLIC_POST_FIELDS)
-    .populate("owner", PUBLIC_USER_FIELDS)
-    .lean();
-  const postById = new Map(activePosts.map((post) => [String(post._id), post]));
-  const orderedPosts = postIds
-    .map((id) => postById.get(String(id)))
-    .filter((post): post is NonNullable<typeof post> => Boolean(post));
-  const replyCounts = await Post.aggregate([
-    {
-      $match: {
-        parentPost: { $in: orderedPosts.map((post) => post._id) },
-        ...activePostsFilter(),
-      },
-    },
-    { $group: { _id: "$parentPost", count: { $sum: 1 } } },
-  ]);
-  const replyCountMap = new Map(
-    replyCounts.map((item) => [String(item._id), item.count]),
-  );
-  const formattedPosts = orderedPosts.map((post) => {
-    const { likes, ...postData } = post;
-    return {
-      ...postData,
-      likesCount: likes.length,
-      repliesCount: replyCountMap.get(String(post._id)) ?? 0,
-      isLiked: likes.some((id) => String(id) === String(userId)),
     };
   });
 

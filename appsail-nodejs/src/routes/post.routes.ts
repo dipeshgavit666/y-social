@@ -4,13 +4,13 @@ import {
   createPost,
   getPostById,
   getFeed,
-  getFollowingFeed,
   updatePost,
   deletePost,
   createReply,
   getPostReplies,
   toggleLike,
 } from "../controllers/post.controllers";
+import { getPersonalizedFeed } from "../controllers/feed.controllers";
 
 import { requireAuth, optionalAuth } from "../middlewares/auth.middleware";
 
@@ -18,7 +18,7 @@ const router = Router();
 
 // Feed routes
 router.get("/feed", optionalAuth, getFeed);
-router.get("/feed/following", requireAuth, getFollowingFeed);
+router.get("/feed/following", requireAuth, getPersonalizedFeed);
 
 router.post("/", requireAuth, createPost);
 router.get("/:postId", optionalAuth, getPostById);
