@@ -1,8 +1,9 @@
 import type { Request, Response } from "express";
 import { Types } from "mongoose";
-
-import { Post } from "../models/post.models";
+import { distributePost } from "../services/feed.service";
 import { Follow } from "../models/follow.models";
+import { Feed } from "../models/feed.models";
+import { Post } from "../models/post.models";
 
 const POST_LIFETIME = 24 * 60 * 60 * 1000;
 
@@ -71,6 +72,14 @@ export async function createPost(req: Request, res: Response) {
     owner: userId,
     content: content.trim(),
   });
+
+  try {
+    await distributePost(post._id, post.owner, post.createdAt);
+  } catch (error) {
+    await Feed.deleteMany({ post: post._id });
+    await Post.findByIdAndDelete(post._id);
+    throw error;
+  }
 
   const populatedPost = await Post.findById(post._id)
     .select(PUBLIC_POST_FIELDS)
@@ -199,41 +208,68 @@ export async function getFeed(req: Request, res: Response) {
 
 // Get following feed
 export async function getFollowingFeed(req: Request, res: Response) {
-  const userId = res.locals.userId;
+  const userId = new Types.ObjectId(res.locals.userId);
   const { page, limit, skip } = getPagination(req);
-
-  const relationships = await Follow.find({
-    follower: userId,
-  })
+  const relationships = await Follow.find({ follower: userId })
     .select("following -_id")
     .lean();
-
-  const followingIds = relationships.map(
-    (relationship) => relationship.following,
-  );
-
+  const allowedAuthors = [
+    userId,
+    ...relationships.map((relationship) => relationship.following),
+  ];
   const filter = {
-    owner: {
-      $in: [...followingIds, new Types.ObjectId(userId)],
-    },
-    parentPost: null,
-    ...activePostsFilter(),
+    user: userId,
+    author: { $in: allowedAuthors },
+    expiresAt: { $gt: new Date() },
   };
-
   const [posts, total] = await Promise.all([
-    Post.find(filter)
-      .select(PUBLIC_POST_FIELDS)
-      .populate("owner", PUBLIC_USER_FIELDS)
+    Feed.find(filter)
+      .select("post createdAt")
       .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit)
       .lean(),
 
-    Post.countDocuments(filter),
+    Feed.countDocuments(filter),
   ]);
 
+  const postIds = posts.map((entry) => entry.post);
+  const activePosts = await Post.find({
+    _id: { $in: postIds },
+    parentPost: null,
+    ...activePostsFilter(),
+  })
+    .select(PUBLIC_POST_FIELDS)
+    .populate("owner", PUBLIC_USER_FIELDS)
+    .lean();
+  const postById = new Map(activePosts.map((post) => [String(post._id), post]));
+  const orderedPosts = postIds
+    .map((id) => postById.get(String(id)))
+    .filter((post): post is NonNullable<typeof post> => Boolean(post));
+  const replyCounts = await Post.aggregate([
+    {
+      $match: {
+        parentPost: { $in: orderedPosts.map((post) => post._id) },
+        ...activePostsFilter(),
+      },
+    },
+    { $group: { _id: "$parentPost", count: { $sum: 1 } } },
+  ]);
+  const replyCountMap = new Map(
+    replyCounts.map((item) => [String(item._id), item.count]),
+  );
+  const formattedPosts = orderedPosts.map((post) => {
+    const { likes, ...postData } = post;
+    return {
+      ...postData,
+      likesCount: likes.length,
+      repliesCount: replyCountMap.get(String(post._id)) ?? 0,
+      isLiked: likes.some((id) => String(id) === String(userId)),
+    };
+  });
+
   res.status(200).json({
-    posts,
+    posts: formattedPosts,
     pagination: paginationMeta(page, limit, total),
   });
 }
@@ -350,6 +386,8 @@ export async function deletePost(req: Request, res: Response) {
   await Post.deleteMany({
     _id: { $in: idsToDelete },
   });
+
+  await Feed.deleteMany({ post: { $in: idsToDelete } });
 
   res.status(200).json({
     message: "Post and its replies deleted successfully",

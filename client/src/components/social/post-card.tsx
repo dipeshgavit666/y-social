@@ -2,10 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   ChatCircleDotsIcon,
   HeartIcon,
-  RepeatIcon,
-  ChartBarIcon,
   DotsThreeIcon,
-  SealCheckIcon,
   BookmarkSimpleIcon,
 } from '@phosphor-icons/react'
 
@@ -21,7 +18,8 @@ import {
 import { cn } from '@/lib/utils'
 
 import { GlassPanel } from './glass-panel'
-import type { Post } from '@/data/mock'
+import type { ApiPost, ApiUser } from '@/lib/api'
+import { postTime } from '@/lib/api'
 
 const POST_LIFETIME_MS = 24 * 60 * 60 * 1000
 
@@ -89,8 +87,9 @@ function ActionButton({
       onClick={onClick}
       aria-label={label}
       aria-pressed={active}
+      disabled={!onClick}
       className={cn(
-        'group/action -ml-2 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs text-muted-foreground transition-colors',
+        'group/action -ml-2 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs text-muted-foreground transition-colors disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-muted-foreground',
         hoverClass,
         active && activeClass,
       )}
@@ -173,11 +172,16 @@ function TimeLeftRing({
   )
 }
 
-export function PostCard({ post }: { post: Post }) {
-  const [liked, setLiked] = useState(false)
-  const [reposted, setReposted] = useState(false)
+export function PostCard({ post, currentUser, onLike, onDelete }: { post: ApiPost; currentUser: ApiUser | null; onLike: () => void; onDelete: () => void }) {
   const [bookmarked, setBookmarked] = useState(false)
-  const { author } = post
+  const author = {
+    name: `@${post.owner.username}`,
+    handle: post.owner.username,
+    initials: post.owner.username.slice(0, 2).toUpperCase(),
+    tint: 'from-orange-400 to-rose-500',
+  }
+  const createdAt = new Date(post.createdAt).getTime()
+  const isOwner = currentUser?.id === post.owner._id
 
   return (
     <GlassPanel as="article" interactive className="rounded-2xl px-4 py-4 sm:px-5">
@@ -193,17 +197,11 @@ export function PostCard({ post }: { post: Post }) {
             <span className="truncate font-semibold text-foreground">
               {author.name}
             </span>
-            {author.verified && (
-              <SealCheckIcon
-                weight="fill"
-                className="size-3.5 shrink-0 text-primary"
-              />
-            )}
             <span className="truncate text-muted-foreground">
               @{author.handle}
             </span>
             <span className="text-muted-foreground">·</span>
-            <time className="shrink-0 text-muted-foreground">{post.time}</time>
+            <time className="shrink-0 text-muted-foreground" dateTime={post.createdAt}>{postTime(post.createdAt)}</time>
 
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -223,12 +221,7 @@ export function PostCard({ post }: { post: Post }) {
                   <BookmarkSimpleIcon weight={bookmarked ? 'fill' : 'regular'} />
                   {bookmarked ? 'Remove bookmark' : 'Bookmark'}
                 </DropdownMenuItem>
-                <DropdownMenuItem>Follow @{author.handle}</DropdownMenuItem>
-                <DropdownMenuItem>Mute this conversation</DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive">
-                  Report post
-                </DropdownMenuItem>
+                {isOwner && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onClick={onDelete}>Delete post</DropdownMenuItem></>}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -237,66 +230,23 @@ export function PostCard({ post }: { post: Post }) {
             {post.content}
           </p>
 
-          {post.tags && post.tags.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-primary">
-              {post.tags.map((tag) => (
-                <span key={tag} className="hover:underline">
-                  #{tag}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {post.media && (
-            <div
-              className={cn(
-                'mt-3 w-full overflow-hidden rounded-xl ring-1 ring-white/40 dark:ring-white/10',
-                post.media.ratio ?? 'aspect-[16/9]',
-              )}
-              style={{ background: post.media.gradient }}
-            >
-              {post.media.label && (
-                <div className="flex h-full items-end p-3">
-                  <span className="rounded-full bg-black/30 px-2.5 py-1 text-[11px] font-medium tracking-wide text-white/90 backdrop-blur-sm">
-                    {post.media.label}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
-
           <div className="mt-3 flex items-center justify-between">
             <ActionButton
               icon={<ChatCircleDotsIcon />}
               label="Reply"
-              count={formatCount(post.replies)}
+              count={formatCount(post.repliesCount)}
               hoverClass="hover:text-sky-500 hover:bg-sky-500/10"
             />
             <ActionButton
-              icon={<RepeatIcon />}
-              label="Repost"
-              count={formatCount(post.reposts)}
-              active={reposted}
-              activeClass="text-emerald-500"
-              hoverClass="hover:text-emerald-500 hover:bg-emerald-500/10"
-              onClick={() => setReposted((v) => !v)}
-            />
-            <ActionButton
-              icon={<HeartIcon weight={liked ? 'fill' : 'regular'} />}
+              icon={<HeartIcon weight={post.isLiked ? 'fill' : 'regular'} />}
               label="Like"
-              count={formatCount(post.likes + (liked ? 1 : 0))}
-              active={liked}
+              count={formatCount(post.likesCount)}
+              active={post.isLiked}
               activeClass="text-rose-500"
               hoverClass="hover:text-rose-500 hover:bg-rose-500/10"
-              onClick={() => setLiked((v) => !v)}
+              onClick={onLike}
             />
-            <ActionButton
-              icon={<ChartBarIcon />}
-              label="Views"
-              count={post.views}
-              hoverClass="hover:text-primary hover:bg-primary/10"
-            />
-            <TimeLeftRing createdAt={post.createdAt} lifetimeMs={POST_LIFETIME_MS} />
+            <TimeLeftRing createdAt={createdAt} lifetimeMs={POST_LIFETIME_MS} />
           </div>
         </div>
       </header>

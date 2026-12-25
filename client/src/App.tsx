@@ -10,19 +10,52 @@ import { ThemeToggle } from "@/components/theme-switcher";
 import { Feed } from "@/components/social/feed";
 import { RightRail } from "@/components/social/right-rail";
 import { SparkleIcon } from "@phosphor-icons/react";
+import { useEffect, useState } from "react";
+import { api, type ApiUser } from "@/lib/api";
+
+function AuthDialog({ open, onClose, onSuccess }: { open: boolean; onClose: () => void; onSuccess: (user: ApiUser) => void }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <form className="w-full max-w-sm rounded-2xl border border-white/40 bg-background p-6 shadow-2xl" onSubmit={async (event) => { event.preventDefault(); setError(""); setBusy(true); try { const result = await api.login(username, password); onSuccess(result.user); onClose(); } catch (err) { setError(err instanceof Error ? err.message : "Could not sign in."); } finally { setBusy(false); } }}>
+        <h2 className="font-montserrat text-xl font-semibold">Welcome to Y Social</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Sign in or create an account to post.</p>
+        <label className="mt-5 block text-sm font-medium">Username</label>
+        <input autoFocus autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" placeholder="yourname" required minLength={3} maxLength={24} />
+        <label className="mt-4 block text-sm font-medium">Password</label>
+        <input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" placeholder="At least 8 characters" required minLength={8} />
+        {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+        <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={onClose} className="h-9 rounded-lg px-3 text-sm hover:bg-muted">Cancel</button><button disabled={busy} className="h-9 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-60">{busy ? "Signing in…" : "Continue"}</button></div>
+      </form>
+    </div>
+  );
+}
 
 function App() {
+  const [user, setUser] = useState<ApiUser | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+
+  useEffect(() => { void api.me().then(({ user: nextUser }) => setUser(nextUser)).catch(() => setUser(null)); }, []);
+
+  async function signOut() {
+    await api.logout().catch(() => undefined);
+    setUser(null);
+  }
+
   return (
     <SidebarProvider>
-      <AppSidebar />
+      <AppSidebar user={user} onSignIn={() => setAuthOpen(true)} onSignOut={() => void signOut()} />
 
       <SidebarInset className="bg-transparent">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-white/30 bg-white/30 px-4 backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.03]">
           <SidebarTrigger className="text-foreground" />
-          <h1 className="font-montserrat text-base font-semibold tracking-tight">
-            Home
-          </h1>
+          <h1 className="font-montserrat text-base font-semibold tracking-tight">Home</h1>
           <div className="ml-auto flex items-center gap-1">
+            {user ? <span className="mr-2 hidden text-sm text-muted-foreground sm:inline">@{user.username}</span> : <button onClick={() => setAuthOpen(true)} className="mr-2 rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-foreground">Sign in</button>}
             <span className="hidden items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary sm:inline-flex">
               <SparkleIcon weight="fill" className="size-3.5" />
               Beta
@@ -33,11 +66,12 @@ function App() {
 
         <main className="mx-auto flex w-full max-w-6xl gap-6 px-3 py-4 sm:px-6">
           <div className="mx-auto w-full max-w-xl flex-1 lg:mx-0">
-            <Feed />
+            <Feed user={user} onSignIn={() => setAuthOpen(true)} />
           </div>
-          <RightRail />
+            <RightRail user={user} onSignIn={() => setAuthOpen(true)} />
         </main>
       </SidebarInset>
+      <AuthDialog open={authOpen} onClose={() => setAuthOpen(false)} onSuccess={setUser} />
     </SidebarProvider>
   );
 }

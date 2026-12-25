@@ -8,7 +8,6 @@ import {
   GearIcon,
   SignOutIcon,
   PlusIcon,
-  SealCheckIcon,
 } from "@phosphor-icons/react";
 
 import {
@@ -25,7 +24,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { currentUser } from "@/data/mock";
+import type { ApiUser } from "@/lib/api";
 
 const mainLinks = [
   { title: "Home", url: "/", icon: HouseIcon },
@@ -36,7 +35,7 @@ const mainLinks = [
   { title: "Profile", url: "/profile", icon: UserIcon },
 ];
 
-export function AppSidebar() {
+export function AppSidebar({ user, onSignIn, onSignOut }: { user: ApiUser | null; onSignIn: () => void; onSignOut: () => void }) {
   return (
     <Sidebar
       collapsible="icon"
@@ -110,11 +109,9 @@ export function AppSidebar() {
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Logout" className="rounded-xl">
-              <SignOutIcon />
-              <span className="group-data-[collapsible=icon]:hidden">
-                Logout
-              </span>
+            <SidebarMenuButton tooltip={user ? "Sign out" : "Sign in"} onClick={user ? onSignOut : onSignIn} className="rounded-xl">
+              {user ? <SignOutIcon /> : <UserIcon />}
+              <span className="group-data-[collapsible=icon]:hidden">{user ? "Sign out" : "Sign in"}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -126,24 +123,18 @@ export function AppSidebar() {
                 <AvatarFallback
                   className={cn(
                     "bg-gradient-to-br text-xs font-semibold text-white",
-                    currentUser.tint,
+                    "from-orange-400 to-rose-500",
                   )}
                 >
-                  {currentUser.initials}
+                  {user?.username.slice(0, 2).toUpperCase() ?? "?"}
                 </AvatarFallback>
               </Avatar>
               <div className="flex min-w-0 flex-col group-data-[collapsible=icon]:hidden">
                 <span className="flex items-center gap-1 truncate text-sm font-semibold">
-                  {currentUser.name}
-                  {currentUser.verified && (
-                    <SealCheckIcon
-                      weight="fill"
-                      className="size-3 shrink-0 text-primary"
-                    />
-                  )}
+                  {user?.username ?? "Guest"}
                 </span>
                 <span className="truncate text-xs text-muted-foreground">
-                  @{currentUser.handle}
+                  {user ? `@${user.username}` : "Join the conversation"}
                 </span>
               </div>
             </SidebarMenuButton>

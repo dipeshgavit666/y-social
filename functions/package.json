@@ -4,6 +4,6 @@
 	"main": "index.js",
 	"author": "dipeshgavit.dev@gmail.com",
 	"dependencies": {
-		"@zcatalyst/auth": "latest"
+		"mongoose": "^9.13.6"
 	}
 }

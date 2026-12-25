@@ -12,11 +12,9 @@ const app = express();
 
 app.use(
   cors({
-    origin: [
-      "https://ysocial.onslate.in/",
-      "https://ysocial-client-pdcslwub.onslate.in",
-      "http://localhost:5173",
-    ],
+    origin: (process.env.CORS_ORIGIN ?? "http://localhost:5173")
+      .split(",")
+      .map((origin) => origin.trim().replace(/\/$/, "")),
     credentials: true,
   }),
 );

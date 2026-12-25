@@ -2,7 +2,7 @@
 	"deployment": {
 		"name": "ysocial_function",
 		"stack": "node24",
-		"type": "cron",
+		"type": "job",
 		"env_variables": {}
 	},
 	"execution": {

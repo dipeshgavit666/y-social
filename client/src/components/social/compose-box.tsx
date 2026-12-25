@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 
 import { GlassPanel } from './glass-panel'
-import { currentUser } from '@/data/mock'
+import type { ApiUser } from '@/lib/api'
 
 const tools = [
   { icon: ImageIcon, label: 'Add image' },
@@ -22,10 +22,11 @@ const tools = [
   { icon: MapPinIcon, label: 'Add location' },
 ]
 
-const MAX = 280
+const MAX = 3000
 
-export function ComposeBox() {
+export function ComposeBox({ user, onSignIn, onPost }: { user: ApiUser | null; onSignIn: () => void; onPost: (content: string) => Promise<boolean> | boolean }) {
   const [value, setValue] = useState('')
+  const [posting, setPosting] = useState(false)
 
   const remaining = MAX - value.length
   const over = remaining < 0
@@ -38,11 +39,10 @@ export function ComposeBox() {
         <Avatar size="lg" className="ring-2 ring-white/60 dark:ring-white/10">
           <AvatarFallback
             className={cn(
-              'bg-gradient-to-br text-sm font-semibold text-white',
-              currentUser.tint,
+              'bg-gradient-to-br from-orange-400 to-rose-500 text-sm font-semibold text-white',
             )}
           >
-            {currentUser.initials}
+            {user?.username.slice(0, 2).toUpperCase() ?? '?'}
           </AvatarFallback>
         </Avatar>
 
@@ -50,25 +50,16 @@ export function ComposeBox() {
           <Textarea
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder="What is happening?"
+            placeholder={user ? "What's happening?" : 'Sign in to share a post'}
             aria-label="Compose a post"
+            disabled={!user || posting}
             className="min-h-16 border-b-transparent pt-1 text-base leading-relaxed placeholder:text-muted-foreground/70 focus-visible:border-b-transparent"
           />
 
           <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-3">
-            <div className="flex items-center gap-0.5">
-              {tools.map(({ icon: Icon, label }) => (
-                <Button
-                  key={label}
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={label}
-                  className="text-primary hover:bg-primary/10"
-                >
-                  <Icon className="size-[18px]" />
-                </Button>
-              ))}
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              {tools.slice(0, 1).map(({ icon: Icon, label }) => <Icon key={label} aria-label={label} className="size-[18px] text-primary" />)}
+              <span>Disappears in 24 hours</span>
             </div>
 
             <div className="flex items-center gap-3">
@@ -118,10 +109,11 @@ export function ComposeBox() {
                   </svg>
                 </div>
               )}
-              <Button size="sm" disabled={!canPost} className="gap-1.5">
+              <Button size="sm" disabled={!canPost || posting || !user} onClick={async () => { setPosting(true); try { if (await onPost(value.trim())) setValue('') } finally { setPosting(false) } }} className="gap-1.5">
                 <SparkleIcon weight="fill" className="size-3.5" />
-                Post
+                {posting ? 'Posting…' : 'Post'}
               </Button>
+              {!user && <Button size="sm" variant="outline" onClick={onSignIn}>Sign in</Button>}
             </div>
           </div>
         </div>

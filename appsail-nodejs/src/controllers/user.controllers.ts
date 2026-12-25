@@ -1,13 +1,62 @@
 import type { Request, Response } from "express";
+import { Types } from "mongoose";
 import { User } from "../models/user.models";
 import { Follow } from "../models/follow.models";
 import { Post } from "../models/post.models";
+import { Feed } from "../models/feed.models";
+import {
+  addRecentPostsToFeed,
+  removeAuthorFromFeed,
+} from "../services/feed.service";
 
 const PUBLIC_FIELDS = "username bio profilePicture createdAt";
 
 const PRIVATE_FIELDS = "username email bio profilePicture createdAt updatedAt";
 
 const EDITABLE_FIELDS = ["username", "bio"] as const;
+
+export async function followUser(req: Request, res: Response) {
+  const followerId = new Types.ObjectId(res.locals.userId);
+  const target = await User.findOne({
+    username: String(req.params.username).trim().toLowerCase(),
+  }).select("_id");
+
+  if (!target) {
+    res.status(404).json({ message: "User not found" });
+    return;
+  }
+
+  if (target._id.equals(followerId)) {
+    res.status(400).json({ message: "You cannot follow yourself" });
+    return;
+  }
+
+  await Follow.updateOne(
+    { follower: followerId, following: target._id },
+    { $setOnInsert: { follower: followerId, following: target._id } },
+    { upsert: true },
+  );
+  await addRecentPostsToFeed(followerId, target._id);
+
+  res.status(200).json({ isFollowing: true });
+}
+
+export async function unfollowUser(req: Request, res: Response) {
+  const followerId = new Types.ObjectId(res.locals.userId);
+  const target = await User.findOne({
+    username: String(req.params.username).trim().toLowerCase(),
+  }).select("_id");
+
+  if (!target) {
+    res.status(404).json({ message: "User not found" });
+    return;
+  }
+
+  await Follow.deleteOne({ follower: followerId, following: target._id });
+  await removeAuthorFromFeed(followerId, target._id);
+
+  res.status(200).json({ isFollowing: false });
+}
 
 // Pagination helper
 function getPagination(req: Request) {
@@ -332,6 +381,10 @@ export async function deleteMyAccount(req: Request, res: Response) {
 
   await Follow.deleteMany({
     $or: [{ follower: userId }, { following: userId }],
+  });
+
+  await Feed.deleteMany({
+    $or: [{ user: userId }, { author: userId }],
   });
 
   await Post.updateMany({ likes: userId }, { $pull: { likes: userId } });
