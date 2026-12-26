@@ -2,15 +2,18 @@ import "dotenv/config";
 import mongoose from "mongoose";
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
-import app from "./app";
 import { connectDB } from "./config/db";
 import { verifyAccessToken } from "./middlewares/auth.middleware";
 import { addMessageSocket } from "./services/message-sockets.service";
+import { closeRedis, initializeRedis } from "./services/redis.service";
 
 async function startServer() {
   try {
     await connectDB();
     console.log("MongoDB connected successfully! Starting server...");
+    await initializeRedis();
+    const appModule = await import("./app.js");
+    const app = appModule.default.default;
 
     const PORT =
       Number(process.env.X_ZOHO_CATALYST_LISTEN_PORT ?? process.env.PORT) || 9000;
@@ -67,6 +70,7 @@ async function startServer() {
 
       server.close(async (err) => {
         try {
+          await closeRedis();
           await mongoose.disconnect();
           console.log("Server and MongoDB closed");
           process.exit(err ? 1 : exitCode);

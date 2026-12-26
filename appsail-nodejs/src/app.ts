@@ -7,12 +7,15 @@ import authRoutes from "./routes/auth.routes";
 import postRouter from "./routes/post.routes";
 import userRouter from "./routes/user.routes";
 import messageRouter from "./routes/message.routes";
+import { apiRateLimit } from "./middleware/rate-limit.middleware";
 
 const app = express();
+app.set("trust proxy", 1);
 
 app.use(express.json({ limit: "16kb" }));
 app.use(express.urlencoded({ extended: true, limit: "16kb" }));
 app.use(cookieParser());
+app.use("/api/v1", apiRateLimit);
 
 // Test endpoint
 app.get("/api/hello", (_req: Request, res: Response) => {
