@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   ChatCircleDotsIcon,
@@ -7,12 +7,19 @@ import {
   MagnifyingGlassIcon,
   PaperPlaneTiltIcon,
   UserPlusIcon,
+  WifiHighIcon,
+  WifiSlashIcon,
 } from "@phosphor-icons/react";
-import { api, postTime, type ApiNotification, type ApiPost, type ApiProfile, type ApiSearchUser, type ApiUser } from "@/lib/api";
+import { api, postTime, type ApiConversation, type ApiDirectMessage, type ApiNotification, type ApiPost, type ApiProfile, type ApiSearchUser, type ApiUser } from "@/lib/api";
 import { PostCard } from "@/components/social/post-card";
 import { GlassPanel } from "@/components/social/glass-panel";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ChatComposer, ChatComposerField } from "@/components/chat-composer";
+import { Bubble, BubbleText } from "@/components/chat-bubble";
+import { Message, MessageAvatar, MessageContent, MessageHeader } from "@/components/chat-message";
+import { useChatScroll } from "@/components/chat-scroll";
 
 const inputClass =
   "h-10 w-full rounded-xl border border-input bg-background/60 px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -293,132 +300,226 @@ export function ProfilePage({
   );
 }
 
-type Message = { id: string; text: string; from: "me" | "them"; at: number };
-type Conversation = { username: string; messages: Message[] };
-const MESSAGE_KEY = "ysocial.conversations.v1";
-function readConversations(): Conversation[] {
-  try {
-    const value = JSON.parse(localStorage.getItem(MESSAGE_KEY) ?? "[]");
-    return Array.isArray(value) ? value : [];
-  } catch {
-    return [];
-  }
-}
 export function MessagesPage({ user }: { user: ApiUser | null }) {
-  const [conversations, setConversations] = useState(readConversations);
-  const [selected, setSelected] = useState("");
+  const [conversations, setConversations] = useState<ApiConversation[]>([]);
+  const [selected, setSelected] = useState<ApiConversation["user"] | null>(null);
+  const [messages, setMessages] = useState<ApiDirectMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [newName, setNewName] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const [connected, setConnected] = useState(false);
+  const scroll = useChatScroll<HTMLDivElement>({ count: messages.length });
+  const selectedRef = useRef(selected);
+  const messagesRef = useRef(messages);
+  selectedRef.current = selected;
+  messagesRef.current = messages;
+
+  const refreshConversations = useCallback(async () => {
+    try {
+      const result = await api.conversations();
+      setConversations(result.conversations);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load messages.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const refreshSelected = useCallback(async (partner: ApiConversation["user"]) => {
+    try {
+      const result = await api.conversation(partner.username);
+      const now = new Date().toISOString();
+      setSelected(result.user);
+      setMessages(result.messages.map((message) => String(message.sender._id) === user?.id ? message : { ...message, readAt: message.readAt ?? now }));
+      void api.markConversationRead(partner.username).catch(() => undefined);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load this conversation.");
+    }
+  }, [user?.id]);
+
   useEffect(() => {
-    localStorage.setItem(MESSAGE_KEY, JSON.stringify(conversations));
-  }, [conversations]);
+    if (!user) return;
+    void api.conversations().then(({ conversations: result }) => {
+      setConversations(result);
+      if (result[0]) return api.conversation(result[0].user.username).then((thread) => {
+        setSelected(thread.user);
+        const now = new Date().toISOString();
+        setMessages(thread.messages.map((message) => String(message.sender._id) === user.id ? message : { ...message, readAt: message.readAt ?? now }));
+        void api.markConversationRead(thread.user.username).catch(() => undefined);
+      });
+      return undefined;
+    }).catch((err) => setError(err instanceof Error ? err.message : "Could not load messages.")).finally(() => setLoading(false));
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    const socketBase = new URL(import.meta.env.VITE_API_URL || window.location.origin, window.location.href);
+    socketBase.protocol = socketBase.protocol === "https:" ? "wss:" : "ws:";
+    socketBase.pathname = "/api/v1/messages/ws";
+    socketBase.search = "";
+    let disposed = false;
+    let reconnectTimer: number | undefined;
+    let socket: WebSocket;
+    const connect = () => {
+      socket = new WebSocket(socketBase);
+      socket.addEventListener("open", () => setConnected(true));
+      socket.addEventListener("close", () => {
+        setConnected(false);
+        if (!disposed) reconnectTimer = window.setTimeout(connect, 2000);
+      });
+      socket.addEventListener("error", () => setConnected(false));
+      socket.addEventListener("message", (event) => {
+      try {
+        const payload = JSON.parse(String(event.data)) as { type?: string; message?: ApiDirectMessage; username?: string };
+        if (payload.type === "message:new" && payload.message) {
+          const incoming = payload.message;
+          const partnerName = incoming.sender.username === user.username ? incoming.recipient.username : incoming.sender.username;
+          setConversations((current) => {
+            const old = current.find((item) => item.user.username === partnerName);
+            const partner = incoming.sender.username === user.username ? incoming.recipient : incoming.sender;
+            const isActiveThread = selectedRef.current?.username === partnerName;
+            const next: ApiConversation = { user: partner, lastMessage: incoming, unreadCount: isActiveThread ? 0 : old?.unreadCount ?? 0, updatedAt: incoming.createdAt };
+            return [next, ...current.filter((item) => item.user.username !== partnerName)];
+          });
+          if (selectedRef.current?.username === partnerName && !messagesRef.current.some((message) => message._id === incoming._id)) {
+            setMessages((current) => [...current, incoming]);
+            if (incoming.sender.username !== user.username) void api.markConversationRead(partnerName).catch(() => undefined);
+          } else if (incoming.sender.username !== user.username) {
+            setConversations((current) => current.map((item) => item.user.username === partnerName ? { ...item, unreadCount: item.unreadCount + 1 } : item));
+          }
+        }
+        if (payload.type === "messages:read" && payload.username) {
+          setMessages((current) => current.map((message) => message.sender._id === user.id && message.recipient.username === payload.username ? { ...message, readAt: message.readAt ?? new Date().toISOString() } : message));
+        }
+      } catch {
+        // Ignore malformed socket events and keep the persisted thread available.
+      }
+      });
+    };
+    connect();
+    return () => {
+      disposed = true;
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+      socket.close();
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    const id = window.setInterval(() => {
+      void refreshConversations();
+      if (selectedRef.current) void api.conversation(selectedRef.current.username).then((result) => {
+        setMessages((current) => {
+          const byId = new Map(current.map((message) => [message._id, message]));
+          return result.messages.map((message) => ({ ...message, readAt: byId.get(message._id)?.readAt ?? message.readAt }));
+        });
+      }).catch(() => undefined);
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, [refreshConversations, user]);
+
   if (!user)
     return (
       <Empty title="Your messages" body="Sign in to start a conversation." />
     );
   const signedInUser = user;
-  const active = conversations.find((c) => c.username === selected);
-  function start() {
+  const active = selected;
+  async function start() {
     const name = newName.trim().replace(/^@/, "").toLowerCase();
     if (!name || name === signedInUser.username) return;
-    setConversations((cs) =>
-      cs.some((c) => c.username === name)
-        ? cs
-        : [...cs, { username: name, messages: [] }],
-    );
-    setSelected(name);
+    setError("");
+    try {
+      const result = await api.conversation(name);
+      setSelected(result.user);
+      setMessages(result.messages);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start this conversation.");
+    }
     setNewName("");
   }
-  function send() {
-    if (!draft.trim() || !active) return;
-    setConversations((cs) =>
-      cs.map((c) =>
-        c.username === selected
-          ? {
-              ...c,
-              messages: [
-                ...c.messages,
-                {
-                  id: crypto.randomUUID(),
-                  text: draft.trim(),
-                  from: "me",
-                  at: Date.now(),
-                },
-              ],
-            }
-          : c,
-      ),
-    );
-    setDraft("");
+  async function send() {
+    if (!draft.trim() || !active || sending) return;
+    const content = draft.trim();
+    setSending(true);
+    setError("");
+    try {
+      const result = await api.sendMessage(active.username, content);
+      setMessages((current) => current.some((message) => message._id === result.message._id) ? current : [...current, result.message]);
+      setDraft("");
+      void refreshConversations();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send your message.");
+    } finally {
+      setSending(false);
+    }
   }
   return (
     <section>
       <PageTitle
         title="Messages"
-        subtitle="Private notes saved on this device."
+        subtitle="Private conversations, delivered live."
       />
-      <div className="grid min-h-[440px] overflow-hidden rounded-2xl border border-border/60 bg-white/35 dark:bg-white/[0.03] sm:grid-cols-[220px_1fr]">
-        <aside className="border-b border-border/60 p-3 sm:border-b-0 sm:border-r">
+      {error && <p role="alert" className="mb-3 rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">{error}</p>}
+      <div className="grid h-[min(68svh,680px)] min-h-[440px] overflow-hidden rounded-2xl border border-border/60 bg-white/35 dark:bg-white/[0.03] sm:grid-cols-[240px_1fr]">
+        <aside className={`${active ? "hidden sm:block" : "block"} min-h-0 border-b border-border/60 p-3 sm:border-b-0 sm:border-r`}>
           <div className="flex gap-2">
             <input
               className={inputClass}
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && start()}
-              placeholder="Username"
+              placeholder="Find by username"
               aria-label="Start a conversation"
             />
-            <Button size="icon" aria-label="Start conversation" onClick={start}>
+            <Button size="icon" aria-label="Start conversation" onClick={() => void start()}>
               <UserPlusIcon />
             </Button>
           </div>
-          <div className="mt-3 flex gap-2 overflow-x-auto sm:flex-col">
-            {conversations.map((c) => (
+          <div className="mt-3 flex h-[calc(100%-3.5rem)] flex-col gap-1 overflow-y-auto">
+            {loading ? <p className="px-3 py-4 text-sm text-muted-foreground">Loading conversations…</p> : conversations.map((c) => (
               <button
-                key={c.username}
-                onClick={() => setSelected(c.username)}
-                className={`shrink-0 rounded-xl px-3 py-2 text-left text-sm ${selected === c.username ? "bg-primary/10 text-primary" : "hover:bg-muted"}`}
+                key={c.user._id}
+                onClick={() => void refreshSelected(c.user)}
+                className={`flex min-w-0 items-center gap-2 rounded-xl px-2 py-2 text-left ${selected?.username === c.user.username ? "bg-primary/10" : "hover:bg-muted"}`}
               >
-                @{c.username}
+                <Avatar size="sm"><AvatarImage src={c.user.profilePicture} /><AvatarFallback>{c.user.username.slice(0, 2).toUpperCase()}</AvatarFallback></Avatar>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">@{c.user.username}</span><span className="block truncate text-xs text-muted-foreground">{c.lastMessage.content}</span></span>
+                {c.unreadCount > 0 && <span className="grid size-5 shrink-0 place-items-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">{c.unreadCount > 9 ? "9+" : c.unreadCount}</span>}
               </button>
             ))}
+            {!loading && conversations.length === 0 && <p className="px-3 py-5 text-center text-sm text-muted-foreground">Start a conversation with a username.</p>}
           </div>
         </aside>
-        <div className="flex min-h-[380px] flex-col">
+        <div className={`${active ? "flex" : "hidden sm:flex"} min-h-0 min-w-0 flex-col`}>
           {active ? (
             <>
-              <div className="border-b border-border/60 px-4 py-3 font-semibold">
-                @{active.username}
+              <div className="flex items-center gap-3 border-b border-border/60 px-4 py-3">
+                <button className="text-sm text-primary sm:hidden" onClick={() => setSelected(null)}>Back</button>
+                <Avatar size="sm"><AvatarImage src={active.profilePicture} /><AvatarFallback>{active.username.slice(0, 2).toUpperCase()}</AvatarFallback></Avatar>
+                <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">@{active.username}</p><p className="text-xs text-muted-foreground">{connected ? "Online" : "Connecting…"}</p></div>
+                {connected ? <WifiHighIcon className="size-4 text-primary" aria-label="Live connection" /> : <WifiSlashIcon className="size-4 text-muted-foreground" aria-label="Reconnecting" />}
               </div>
-              <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-4">
-                {active.messages.length ? (
-                  active.messages.map((m) => (
-                    <div
-                      key={m.id}
-                      className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${m.from === "me" ? "ml-auto bg-primary text-primary-foreground" : "bg-muted"}`}
-                    >
-                      {m.text}
-                    </div>
-                  ))
+              <div ref={scroll.ref} onScroll={scroll.onScroll} data-chat-scroll className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+                {messages.length ? (
+                  messages.map((message) => {
+                    const own = message.sender._id === user.id;
+                    return <Message key={message._id} align={own ? "end" : "start"} avatar="top" enter={false}>
+                      <MessageAvatar><Avatar size="sm"><AvatarImage src={own ? user.profilePicture : active.profilePicture} /><AvatarFallback>{(own ? user.username : active.username).slice(0, 2).toUpperCase()}</AvatarFallback></Avatar></MessageAvatar>
+                      <MessageContent><MessageHeader time={new Date(message.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} /><Bubble variant={own ? "default" : "muted"}><BubbleText text={message.content} meta={own ? { time: "", status: message.readAt ? "read" : "sent" } : undefined} /></Bubble></MessageContent>
+                    </Message>;
+                  })
                 ) : (
                   <p className="m-auto text-sm text-muted-foreground">
-                    This is the beginning of your conversation.
+                    {loading ? "Loading conversation…" : "This is the beginning of your conversation."}
                   </p>
                 )}
               </div>
-              <div className="flex gap-2 border-t border-border/60 p-3">
-                <input
-                  className={inputClass}
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && send()}
-                  placeholder="Write a message…"
-                  aria-label="Write a message"
-                />
-                <Button aria-label="Send message" onClick={send}>
-                  <PaperPlaneTiltIcon />
-                </Button>
-              </div>
+              <ChatComposer onSubmit={(event) => { event.preventDefault(); void send(); }}>
+                <ChatComposerField><Textarea data-composer-input rows={1} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder="Write a message…" aria-label="Write a message" className="max-h-28 min-h-9 resize-none border-transparent bg-transparent shadow-none focus-visible:ring-0" /></ChatComposerField>
+                <Button type="submit" size="icon" disabled={!draft.trim() || sending} aria-label="Send message"><PaperPlaneTiltIcon /></Button>
+              </ChatComposer>
             </>
           ) : (
             <div className="m-auto px-4 text-center text-sm text-muted-foreground">
@@ -429,8 +530,7 @@ export function MessagesPage({ user }: { user: ApiUser | null }) {
         </div>
       </div>
       <p className="mt-3 text-xs text-muted-foreground">
-        Conversations are stored only in this browser. Cross device delivery is
-        not available yet.
+        Messages are saved to your account. Live delivery reconnects automatically.
       </p>
     </section>
   );

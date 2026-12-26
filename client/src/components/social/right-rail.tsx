@@ -16,6 +16,13 @@ export function RightRail({ user, onSignIn }: { user: ApiUser | null; onSignIn: 
         <p className="mt-2 text-sm text-muted-foreground">Create an account with a username and password to post and like.</p>
         <Button className="mt-4 w-full" onClick={onSignIn}>Sign in</Button>
       </GlassPanel>}
+      <GlassPanel className="rounded-2xl p-4">
+        <h2 className="font-montserrat text-sm font-semibold text-foreground">Connect with the developer</h2>
+        <div className="mt-2 flex gap-4 text-sm text-muted-foreground">
+          <a href="https://github.com/dipeshgavit666" target="_blank" rel="noopener noreferrer" className="hover:text-primary hover:underline">GitHub</a>
+          <a href="https://x.com/0xReigen_dev" target="_blank" rel="noopener noreferrer" className="hover:text-primary hover:underline">X</a>
+        </div>
+      </GlassPanel>
       <footer className="flex flex-wrap gap-x-3 gap-y-1 px-2 text-[11px] text-muted-foreground"><span>© 2026 Y Social</span><span>Posts expire after 24 hours</span></footer>
     </aside>
   )

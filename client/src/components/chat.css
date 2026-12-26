@@ -1,0 +1,193 @@
+[data-slot='message-avatar'] {
+  margin-bottom: calc(
+    var(--chat-lift-footer, 0rem) +
+    var(--chat-lift-reactions, 0rem)
+  );
+}
+
+[data-slot='message']:has(
+  > [data-slot='message-content'] > [data-slot='message-footer']
+) {
+  --chat-lift-footer: 1.5rem;
+}
+
+/* No footer: the last bubble is the last child. */
+[data-slot='message']:has(
+  > [data-slot='message-content']
+    > :is(
+      [data-slot='bubble']:last-child,
+      [data-slot='bubble-group']:last-child > [data-slot='bubble']:last-child,
+      [data-slot='message-body']:last-child > [data-slot='bubble']
+    )
+    > [data-slot='bubble-reactions'][data-side='bottom']
+) {
+  --chat-lift-reactions: 1.125rem;
+}
+
+/* With a footer (always last): the last bubble sits just before it. */
+[data-slot='message']:has(
+  > [data-slot='message-content'] > [data-slot='message-footer']:last-child
+):has(
+  > [data-slot='message-content']
+    > :is(
+      [data-slot='bubble']:nth-last-child(2),
+      [data-slot='bubble-group']:nth-last-child(2)
+        > [data-slot='bubble']:last-child,
+      [data-slot='message-body']:nth-last-child(2) > [data-slot='bubble']
+    )
+    > [data-slot='bubble-reactions'][data-side='bottom']
+) {
+  --chat-lift-reactions: 1.125rem;
+}
+
+/* A caption under a photo, GIF or video wraps to the media's width instead of widening
+   the bubble (a tall video would otherwise sit beside empty space). */
+[data-slot='bubble']:has(
+    > :is(
+        [data-slot='bubble-images'],
+        [data-slot='bubble-gif'],
+        [data-slot='bubble-video']
+      )
+  )
+  > [data-slot='bubble-content'] {
+  width: 0;
+  min-width: 100%;
+}
+
+/* A quiet scrollbar for threads and chat panels: thin, no track, a slim thumb floating off
+   the edge that's barely there and comes up while you hover or scroll. Square.
+   Chrome, Edge and Safari draw the thumb below. The standard properties are only for
+   browsers without it (Firefox): where both exist, the standard ones win and the browser
+   falls back to its plain native bar. */
+@supports not selector(::-webkit-scrollbar) {
+  [data-chat-scroll] {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+    transition: scrollbar-color var(--motion-fast) var(--motion-ease);
+  }
+
+  [data-chat-scroll]:hover,
+  [data-chat-scroll]:focus-within {
+    scrollbar-color: color-mix(in oklch, var(--foreground) 22%, transparent)
+      transparent;
+  }
+}
+
+[data-chat-scroll]::-webkit-scrollbar {
+  width: 0.625rem;
+  height: 0.625rem;
+}
+
+[data-chat-scroll]::-webkit-scrollbar-button {
+  display: none;
+}
+
+[data-chat-scroll]::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 0.625rem wide, but the thumb is a slim 4px bar in its middle (the rest is transparent
+   border), off the edge of the thread. */
+[data-chat-scroll]::-webkit-scrollbar-thumb {
+  background: transparent;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  min-height: 2.5rem;
+}
+
+[data-chat-scroll]:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in oklch, var(--foreground) 22%, transparent);
+}
+
+[data-chat-scroll]::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in oklch, var(--foreground) 38%, transparent);
+}
+
+/* Avatar at the top (1:1 chats): a small face that overlaps the first bubble's top outer
+   corner, cut out of it by a ring in the page colour. No lift from footers or reactions;
+   the row makes room above for the half that sticks out. */
+[data-slot='message'][data-avatar='top'] {
+  padding-top: 1rem;
+}
+[data-slot='message'][data-avatar='top'] > [data-slot='message-avatar'] {
+  position: relative;
+  z-index: 2;
+  align-self: flex-start;
+  width: 1.75rem;
+  margin-top: -1rem;
+  margin-bottom: 0;
+  margin-inline-end: -1.125rem;
+}
+[data-slot='message'][data-avatar='top'][data-align='end']
+  > [data-slot='message-avatar'] {
+  margin-inline-end: 0;
+  margin-inline-start: -1.125rem;
+}
+[data-slot='message'][data-avatar='top']
+  > [data-slot='message-avatar']
+  [data-slot='avatar'] {
+  width: 1.75rem;
+  height: 1.75rem;
+  box-shadow: 0 0 0 2px var(--background);
+}
+
+/* Motion. Three dots rise in turn while someone types, four bars breathe while a space is
+   live, a message that just arrived fades up (give a burst `--motion-i` 0, 1, 2 so they land
+   one after another), and the jump button fades in. All of it stops for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot='chat-typing-dots'] > span {
+    animation: chat-dot 1.2s ease-in-out infinite;
+  }
+  [data-slot='chat-typing-dots'] > span:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  [data-slot='chat-typing-dots'] > span:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+  [data-slot='chat-live-wave'] > span {
+    animation: chat-wave 1s ease-in-out infinite;
+  }
+  [data-slot='chat-live-wave'] > span:nth-child(2) {
+    animation-delay: -0.2s;
+  }
+  [data-slot='chat-live-wave'] > span:nth-child(3) {
+    animation-delay: -0.5s;
+  }
+  [data-slot='chat-live-wave'] > span:nth-child(4) {
+    animation-delay: -0.35s;
+  }
+  [data-slot='message'][data-enter] {
+    animation: chat-enter var(--motion-panel, 300ms) var(--motion-ease, ease-out) both;
+    animation-delay: calc(var(--motion-i, 0) * 70ms);
+  }
+  .chat-jump-in {
+    animation: chat-enter var(--motion-enter, 180ms) var(--motion-ease, ease-out) both;
+  }
+}
+@keyframes chat-dot {
+  0%,
+  60%,
+  100% {
+    translate: 0 0;
+    opacity: 0.45;
+  }
+  30% {
+    translate: 0 -3px;
+    opacity: 1;
+  }
+}
+@keyframes chat-wave {
+  0%,
+  100% {
+    scale: 1 0.35;
+  }
+  50% {
+    scale: 1 1;
+  }
+}
+@keyframes chat-enter {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}

@@ -1,7 +1,11 @@
 import "dotenv/config";
 import mongoose from "mongoose";
+import { createServer } from "node:http";
+import { WebSocketServer } from "ws";
 import app from "./app";
 import { connectDB } from "./config/db";
+import { verifyAccessToken } from "./middlewares/auth.middleware";
+import { addMessageSocket } from "./services/message-sockets.service";
 
 async function startServer() {
   try {
@@ -11,7 +15,41 @@ async function startServer() {
     const PORT =
       Number(process.env.X_ZOHO_CATALYST_LISTEN_PORT ?? process.env.PORT) || 9000;
 
-    const server = app.listen(PORT, "0.0.0.0", () => {
+    const server = createServer(app);
+    const messageSockets = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+    server.on("upgrade", (request, socket, head) => {
+      const requestUrl = new URL(request.url ?? "/", "http://localhost");
+      if (requestUrl.pathname !== "/api/v1/messages/ws") {
+        socket.destroy();
+        return;
+      }
+      const origin = request.headers.origin;
+      const configuredOrigin = process.env.FRONTEND_ORIGIN;
+      const localOrigin = origin === "http://localhost:5173" || origin === "http://127.0.0.1:5173";
+      if (origin && (configuredOrigin ? origin !== configuredOrigin : process.env.NODE_ENV === "production" || !localOrigin)) {
+        socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
+        socket.destroy();
+        return;
+      }
+      const cookieHeader = request.headers.cookie ?? "";
+      const token = cookieHeader.split(";").map((part) => part.trim()).find((part) => part.startsWith("access_token="))?.slice("access_token=".length);
+      if (!token) {
+        socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+        socket.destroy();
+        return;
+      }
+      try {
+        const userId = verifyAccessToken(decodeURIComponent(token));
+        messageSockets.handleUpgrade(request, socket, head, (webSocket) => {
+          addMessageSocket(userId, webSocket);
+          webSocket.send(JSON.stringify({ type: "connection:ready" }));
+        });
+      } catch {
+        socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+        socket.destroy();
+      }
+    });
+    server.listen(PORT, "0.0.0.0", () => {
       console.log(`Server running on port ${PORT}`);
     });
 

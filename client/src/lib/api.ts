@@ -45,6 +45,22 @@ export type ApiNotification = {
   createdAt: string;
 };
 
+export type ApiDirectMessage = {
+  _id: string;
+  sender: { _id: string; username: string; profilePicture?: string };
+  recipient: { _id: string; username: string; profilePicture?: string };
+  content: string;
+  readAt: string | null;
+  createdAt: string;
+};
+
+export type ApiConversation = {
+  user: { _id: string; username: string; profilePicture?: string };
+  lastMessage: ApiDirectMessage;
+  unreadCount: number;
+  updatedAt: string;
+};
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_URL}/api${path}`, {
     ...init,
@@ -130,6 +146,10 @@ export const api = {
     request<{ notifications: ApiNotification[]; unreadCount: number }>("/v1/user/notifications?limit=50"),
   markNotificationsRead: () =>
     request<{ updatedCount: number }>("/v1/user/notifications/read", { method: "PATCH" }),
+  conversations: () => request<{ conversations: ApiConversation[] }>("/v1/messages"),
+  conversation: (username: string) => request<{ user: ApiConversation["user"]; messages: ApiDirectMessage[] }>(`/v1/messages/${encodeURIComponent(username)}`),
+  sendMessage: (username: string, content: string) => request<{ message: ApiDirectMessage }>(`/v1/messages/${encodeURIComponent(username)}`, { method: "POST", body: JSON.stringify({ content }) }),
+  markConversationRead: (username: string) => request<{ updatedCount: number }>(`/v1/messages/${encodeURIComponent(username)}/read`, { method: "POST" }),
 };
 
 export function postTime(createdAt: string) {

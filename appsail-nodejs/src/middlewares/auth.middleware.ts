@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken";
 import { Types } from "mongoose";
 import { getJwtSecret } from "../services/auth.service";
 
-function verifyAccessToken(token: string): string {
+export function verifyAccessToken(token: string): string {
   const payload = jwt.verify(token, getJwtSecret(), {
     algorithms: ["HS256"],
     issuer: "y-social",

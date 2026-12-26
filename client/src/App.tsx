@@ -5,7 +5,7 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 
-import { AppSidebar } from "@/components/app-sidebar";
+import { AppSidebar, MobileBottomNav } from "@/components/app-sidebar";
 import { ThemeToggle } from "@/components/theme-switcher";
 import { Feed } from "@/components/social/feed";
 import { RightRail } from "@/components/social/right-rail";
@@ -100,7 +100,7 @@ function App() {
           </div>
         </header>
 
-        <main className="mx-auto flex w-full max-w-6xl gap-6 px-3 py-4 sm:px-6">
+        <main className="mx-auto flex w-full max-w-6xl gap-6 px-3 py-4 pb-20 sm:px-6 md:pb-4">
           <div className="mx-auto w-full max-w-xl flex-1 lg:mx-0">
             {page === 'home' && <Feed user={user} onSignIn={() => setAuthOpen(true)} />}
             {page === 'explore' && <ExplorePage user={user} onSignIn={() => setAuthOpen(true)} onLike={toggleLike} />}
@@ -113,6 +113,7 @@ function App() {
           {page === 'home' && <RightRail user={user} onSignIn={() => setAuthOpen(true)} />}
         </main>
       </SidebarInset>
+      <MobileBottomNav user={user} notificationCount={unreadNotifications} />
       <AuthDialog open={authOpen} onClose={() => setAuthOpen(false)} onSuccess={setUser} />
     </SidebarProvider>
   );

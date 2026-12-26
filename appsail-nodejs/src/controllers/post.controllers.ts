@@ -483,6 +483,7 @@ export async function toggleLike(req: Request, res: Response) {
     ],
     {
       returnDocument: "after",
+      updatePipeline: true,
     },
   ).select("likes owner");
 

@@ -98,6 +98,13 @@ export function AppSidebar({ user, notificationCount = 0, onSignIn, onSignOut }:
       </SidebarContent>
 
       <SidebarFooter>
+        <div className="rounded-xl border border-border/60 bg-background/50 p-3 group-data-[collapsible=icon]:hidden">
+          <p className="mb-2 text-xs font-semibold text-foreground">Connect with developer</p>
+          <div className="flex gap-3 text-xs text-muted-foreground">
+            <a href="https://github.com/dipeshgavit666" target="_blank" rel="noopener noreferrer" className="hover:text-primary hover:underline">GitHub</a>
+            <a href="https://x.com/0xReigen_dev" target="_blank" rel="noopener noreferrer" className="hover:text-primary hover:underline">X</a>
+          </div>
+        </div>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
@@ -145,5 +152,43 @@ export function AppSidebar({ user, notificationCount = 0, onSignIn, onSignOut }:
         </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
+  );
+}
+
+export function MobileBottomNav({ user, notificationCount = 0 }: { user: ApiUser | null; notificationCount?: number }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const links = [
+    mainLinks[0],
+    mainLinks[1],
+    { title: "Post", url: "/", icon: PlusIcon },
+    mainLinks[2],
+    mainLinks[4],
+    mainLinks[5],
+  ];
+
+  return (
+    <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-40 border-t border-white/40 bg-background/90 px-1 pt-1 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] dark:border-white/10 md:hidden">
+      <div className="mx-auto flex h-14 max-w-xl items-center justify-around">
+        {links.map((item) => {
+          const Icon = item.icon;
+          const href = item.title === "Profile" && user ? `/profile/${user.username}` : item.url;
+          const active = item.title === "Home" ? location.pathname === "/" : location.pathname.startsWith(item.url) && item.title !== "Post";
+          return (
+            <button
+              key={item.title}
+              type="button"
+              aria-label={item.title}
+              aria-current={active ? "page" : undefined}
+              onClick={() => navigate(href)}
+              className={cn("relative grid size-11 place-items-center rounded-xl transition-colors", active ? "text-primary" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground", item.title === "Post" && "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground")}
+            >
+              <Icon weight={item.title === "Post" ? "bold" : active ? "fill" : "regular"} className="size-5" />
+              {item.title === "Notifications" && notificationCount > 0 && <span className="absolute right-1 top-1 size-2 rounded-full bg-primary" />}
+            </button>
+          );
+        })}
+      </div>
+    </nav>
   );
 }

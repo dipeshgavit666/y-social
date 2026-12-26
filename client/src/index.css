@@ -299,3 +299,6 @@
     --motion-panel: 0ms;
     }
 }
+  @starting-style {
+    stroke-dashoffset: 1;
+}

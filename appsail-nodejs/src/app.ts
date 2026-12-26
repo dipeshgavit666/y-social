@@ -6,6 +6,7 @@ import healthCheckRouter from "./routes/healthcheck.routes";
 import authRoutes from "./routes/auth.routes";
 import postRouter from "./routes/post.routes";
 import userRouter from "./routes/user.routes";
+import messageRouter from "./routes/message.routes";
 
 const app = express();
 
@@ -38,5 +39,6 @@ app.use("/api/v1/healthcheck", healthCheckRouter);
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/posts", postRouter);
 app.use("/api/v1/user", userRouter);
+app.use("/api/v1/messages", messageRouter);
 
 export default app;
