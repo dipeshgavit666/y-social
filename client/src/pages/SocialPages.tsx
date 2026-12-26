@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate } from "react-router";
 import {
+  ChatCircleDotsIcon,
   EnvelopeIcon,
+  HeartIcon,
   MagnifyingGlassIcon,
   PaperPlaneTiltIcon,
   UserPlusIcon,
 } from "@phosphor-icons/react";
-import { api, type ApiPost, type ApiProfile, type ApiUser } from "@/lib/api";
+import { api, postTime, type ApiNotification, type ApiPost, type ApiProfile, type ApiSearchUser, type ApiUser } from "@/lib/api";
 import { PostCard } from "@/components/social/post-card";
 import { GlassPanel } from "@/components/social/glass-panel";
 import { Button } from "@/components/ui/button";
@@ -36,12 +38,15 @@ function Empty({ title, body }: { title: string; body: string }) {
 
 export function ExplorePage({
   user,
+  onSignIn,
   onLike,
 }: {
   user: ApiUser | null;
+  onSignIn: () => void;
   onLike: (post: ApiPost) => void;
 }) {
   const [posts, setPosts] = useState<ApiPost[]>([]);
+  const [people, setPeople] = useState<ApiSearchUser[]>([]);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
@@ -52,6 +57,22 @@ export function ExplorePage({
         setError(e instanceof Error ? e.message : "Could not load explore."),
       );
   }, []);
+  useEffect(() => {
+    if (query.trim().length < 2) { setPeople([]); return; }
+    const timer = window.setTimeout(() => {
+      void api.searchUsers(query.trim())
+        .then(({ users: result }) => setPeople(result))
+        .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not search people."));
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  async function toggleFollow(person: ApiSearchUser) {
+    if (!user) { onSignIn(); return; }
+    try {
+      const result = await api.follow(person.username, person.isFollowing);
+      setPeople(current => current.map(item => item.id === person.id ? { ...item, isFollowing: result.isFollowing } : item));
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not update follow."); }
+  }
   const matches = useMemo(
     () =>
       posts.filter((p) =>
@@ -85,6 +106,7 @@ export function ExplorePage({
           {error}
         </p>
       )}
+      {query.trim().length >= 2 && <div className="mb-4"><h3 className="mb-2 text-sm font-semibold">People</h3>{people.length ? <div className="grid gap-2 sm:grid-cols-2">{people.map(person => <div key={person.id} className={`${panelClass} flex items-center gap-3 p-3`}><Link to={`/profile/${person.username}`} className="grid size-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-orange-400 to-rose-500 text-sm font-semibold text-white">{person.username.slice(0, 2).toUpperCase()}</Link><div className="min-w-0 flex-1"><Link to={`/profile/${person.username}`} className="block truncate text-sm font-semibold hover:underline">@{person.username}</Link><p className="truncate text-xs text-muted-foreground">{person.bio || 'Y Social member'}</p></div><Button size="sm" variant={person.isFollowing ? 'outline' : 'default'} onClick={() => void toggleFollow(person)}>{person.isFollowing ? 'Following' : 'Follow'}</Button></div>)}</div> : <p className="rounded-xl bg-muted/30 px-3 py-4 text-center text-sm text-muted-foreground">No matching people.</p>}</div>}
       {matches.length ? (
         <div className="flex flex-col gap-3">
           {matches.map((post) => (
@@ -108,17 +130,18 @@ export function ExplorePage({
 }
 
 export function ProfilePage({
+  username: routeUsername,
   user,
   onSignIn,
   onLike,
   onUpdate,
 }: {
+  username?: string;
   user: ApiUser | null;
   onSignIn: () => void;
   onLike: (post: ApiPost) => void;
   onUpdate: (u: ApiUser) => void;
 }) {
-  const { username: routeUsername } = useParams();
   const username = routeUsername ?? user?.username;
   const [profile, setProfile] = useState<ApiProfile | null>(null);
   const [posts, setPosts] = useState<ApiPost[]>([]);
@@ -126,6 +149,8 @@ export function ProfilePage({
   const [editing, setEditing] = useState(false);
   const [bio, setBio] = useState("");
   const [busy, setBusy] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
+  const navigate = useNavigate();
   useEffect(() => {
     if (!username) return;
     let live = true;
@@ -163,6 +188,7 @@ export function ProfilePage({
   const p = profile;
   async function follow() {
     if (!user) return onSignIn();
+    setFollowBusy(true);
     try {
       const result = await api.follow(
         p.user.username,
@@ -179,6 +205,8 @@ export function ProfilePage({
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not update follow.");
+    } finally {
+      setFollowBusy(false);
     }
   }
   async function save() {
@@ -196,29 +224,27 @@ export function ProfilePage({
   }
   return (
     <section>
-      <div className={panelClass}>
-        <div className="h-24 rounded-xl bg-gradient-to-r from-orange-200 via-rose-200 to-violet-200 dark:from-orange-950 dark:via-rose-950 dark:to-violet-950" />
-        <div className="-mt-9 flex items-end justify-between px-2">
-          <div className="grid size-16 place-items-center rounded-full border-4 border-background bg-gradient-to-br from-orange-400 to-rose-500 text-xl font-bold text-white">
-            {p.user.username.slice(0, 2).toUpperCase()}
-          </div>
-          {p.relationship.isOwnProfile ? (
-            <Button variant="outline" onClick={() => setEditing(!editing)}>
-              {editing ? "Cancel" : "Edit profile"}
-            </Button>
-          ) : (
-            <Button
-              variant={p.relationship.isFollowing ? "outline" : "default"}
-              onClick={() => void follow()}
-            >
-              <UserPlusIcon className="mr-1 size-4" />
-              {p.relationship.isFollowing ? "Following" : "Follow"}
-            </Button>
-          )}
+      <div className="overflow-hidden rounded-3xl border border-white/40 bg-white/40 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.04]">
+        <div className="relative h-36 overflow-hidden bg-gradient-to-br from-orange-200 via-rose-200 to-violet-300 dark:from-orange-950 dark:via-rose-950 dark:to-violet-950 sm:h-44">
+          <div className="absolute -right-10 -top-24 size-64 rounded-full border border-white/35 bg-white/10" />
+          <div className="absolute -bottom-32 left-1/3 size-64 rounded-full border border-white/30 bg-white/10" />
+          <span className="absolute bottom-4 left-5 text-xs font-semibold tracking-[0.24em] text-white/80">Y SOCIAL</span>
         </div>
-        <h2 className="mt-3 font-montserrat text-xl font-semibold">
-          @{p.user.username}
-        </h2>
+        <div className="px-5 pb-5 sm:px-7">
+          <div className="-mt-11 flex items-end justify-between">
+            <div className="grid size-24 place-items-center rounded-full border-[5px] border-background bg-gradient-to-br from-orange-400 to-rose-500 text-2xl font-bold text-white shadow-lg sm:size-28">
+              {p.user.profilePicture ? <img src={p.user.profilePicture} alt={`@${p.user.username}`} className="size-full rounded-full object-cover" /> : p.user.username.slice(0, 2).toUpperCase()}
+            </div>
+            <div className="mb-1 flex gap-2">
+              {p.relationship.isOwnProfile ? <Button variant="outline" className="rounded-full" onClick={() => setEditing(!editing)}>{editing ? "Cancel" : "Edit profile"}</Button> : <>
+                <Button variant="outline" className="rounded-full" onClick={() => navigate('/messages')}>Message</Button>
+                <Button disabled={followBusy} variant={p.relationship.isFollowing ? "outline" : "default"} className="min-w-28 rounded-full" onClick={() => void follow()}>
+                  <UserPlusIcon className="mr-1 size-4" />{followBusy ? 'Saving…' : p.relationship.isFollowing ? "Following" : "Follow"}
+                </Button>
+              </>}
+            </div>
+          </div>
+          <div className="mt-3"><p className="font-montserrat text-xl font-bold tracking-tight">@{p.user.username}</p><p className="mt-1 text-xs text-muted-foreground">On Y Social since {new Date(p.user.createdAt ?? Date.now()).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</p></div>
         {editing ? (
           <div className="mt-3">
             <Textarea
@@ -235,26 +261,16 @@ export function ProfilePage({
             </div>
           </div>
         ) : (
-          <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">
+          <p className="mt-3 max-w-lg whitespace-pre-wrap text-sm leading-relaxed text-foreground/80">
             {p.user.bio || "No bio yet."}
           </p>
         )}
-        <div className="mt-5 flex gap-5 text-sm">
-          <span>
-            <b>{p.stats.postsCount}</b>{" "}
-            <span className="text-muted-foreground">posts</span>
-          </span>
-          <span>
-            <b>{p.stats.followersCount}</b>{" "}
-            <span className="text-muted-foreground">followers</span>
-          </span>
-          <span>
-            <b>{p.stats.followingCount}</b>{" "}
-            <span className="text-muted-foreground">following</span>
-          </span>
+        <div className="mt-5 grid grid-cols-3 gap-2 border-t border-border/60 pt-4">
+          {[{ value: p.stats.postsCount, label: 'Posts' }, { value: p.stats.followersCount, label: 'Followers' }, { value: p.stats.followingCount, label: 'Following' }].map(stat => <div key={stat.label} className="rounded-2xl bg-muted/40 px-3 py-3 text-center"><p className="font-montserrat text-lg font-bold tabular-nums">{stat.value}</p><p className="mt-0.5 text-xs text-muted-foreground">{stat.label}</p></div>)}
+        </div>
         </div>
       </div>
-      <h3 className="mb-3 mt-5 font-semibold">Posts</h3>
+      <div className="mb-3 mt-6 flex items-center justify-between"><h3 className="font-montserrat text-base font-semibold">Posts</h3><span className="text-xs text-muted-foreground">Recent activity</span></div>
       {posts.length ? (
         <div className="flex flex-col gap-3">
           {posts.map((post) => (
@@ -458,23 +474,31 @@ export function BookmarksPage({
     </section>
   );
 }
-export function NotificationsPage({ user }: { user: ApiUser | null }) {
-  return (
-    <section>
-      <PageTitle
-        title="Notifications"
-        subtitle="Updates about your activity."
-      />
-      <Empty
-        title={user ? "You’re all caught up" : "Sign in to view notifications"}
-        body={
-          user
-            ? "New activity will appear here when notifications are connected."
-            : "Sign in to see updates for your account."
-        }
-      />
-    </section>
-  );
+export function NotificationsPage({ user, onRead }: { user: ApiUser | null; onRead: () => void }) {
+  const [notifications, setNotifications] = useState<ApiNotification[]>([]);
+  const [loading, setLoading] = useState(Boolean(user));
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!user) { setLoading(false); return; }
+    let live = true;
+    void api.notifications().then(async result => {
+      if (!live) return;
+      setNotifications(result.notifications);
+      setLoading(false);
+      if (result.unreadCount > 0) {
+        try {
+          await api.markNotificationsRead();
+          if (live) {
+            setNotifications(current => current.map(item => item.readAt ? item : { ...item, readAt: new Date().toISOString() }));
+            onRead();
+          }
+        } catch (e) { if (live) setError(e instanceof Error ? e.message : "Could not mark notifications as read."); }
+      } else onRead();
+    }).catch(e => { if (live) { setError(e instanceof Error ? e.message : "Could not load notifications."); setLoading(false); } });
+    return () => { live = false; };
+  }, [user, onRead]);
+  if (!user) return <section><PageTitle title="Notifications" subtitle="Follows, likes, and replies in one place."/><Empty title="Sign in to view notifications" body="Sign in to see what’s happening with your account."/></section>;
+  return <section><PageTitle title="Notifications" subtitle="Follows, likes, and replies in one place."/>{error && <p role="alert" className="mb-3 text-sm text-destructive">{error}</p>}{loading ? <div className={panelClass}>Loading notifications…</div> : notifications.length ? <div className="flex flex-col gap-2">{notifications.map(item => { const label = item.type === "follow" ? "started following you" : item.type === "like" ? "liked your post" : "replied to your post"; const Icon = item.type === "follow" ? UserPlusIcon : item.type === "like" ? HeartIcon : ChatCircleDotsIcon; return <article key={item._id} className={`${panelClass} flex gap-3 p-4 ${item.readAt ? "" : "border-primary/30 bg-primary/[0.06]"}`}><div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><Icon weight="fill" className="size-5"/></div><div className="min-w-0 flex-1"><p className="text-sm leading-relaxed"><Link to={`/profile/${item.actor.username}`} className="font-semibold hover:underline">@{item.actor.username}</Link> {label}</p>{item.post?.content && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">“{item.post.content}”</p>}<time className="mt-2 block text-xs text-muted-foreground" dateTime={item.createdAt}>{postTime(item.createdAt)} ago</time></div>{!item.readAt && <span className="mt-2 size-2 shrink-0 rounded-full bg-primary" aria-label="Unread"/>}</article>; })}</div> : <Empty title="You’re all caught up" body="New follows, likes, and replies will appear here."/>}</section>;
 }
 export function SettingsPage({
   user,

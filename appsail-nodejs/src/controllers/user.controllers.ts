@@ -4,6 +4,7 @@ import { User } from "../models/user.models";
 import { Follow } from "../models/follow.models";
 import { Post } from "../models/post.models";
 import { Feed } from "../models/feed.models";
+import { Notification } from "../models/notification.models";
 import {
   addRecentPostsToFeed,
   removeAuthorFromFeed,
@@ -31,14 +32,51 @@ export async function followUser(req: Request, res: Response) {
     return;
   }
 
-  await Follow.updateOne(
+  const result = await Follow.updateOne(
     { follower: followerId, following: target._id },
     { $setOnInsert: { follower: followerId, following: target._id } },
     { upsert: true },
   );
+  if (result.upsertedCount > 0) {
+    await Notification.create({
+      recipient: target._id,
+      actor: followerId,
+      type: "follow",
+    });
+  }
   await addRecentPostsToFeed(followerId, target._id);
 
   res.status(200).json({ isFollowing: true });
+}
+
+export async function searchUsers(req: Request, res: Response) {
+  const query = typeof req.query.q === "string" ? req.query.q.trim() : "";
+  if (query.length < 2) {
+    res.status(200).json({ users: [] });
+    return;
+  }
+
+  const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const filter: Record<string, unknown> = {
+    username: { $regex: escapedQuery, $options: "i" },
+  };
+  const currentUserId = res.locals.userId;
+  if (currentUserId && Types.ObjectId.isValid(currentUserId)) {
+    filter._id = { $ne: new Types.ObjectId(currentUserId) };
+  }
+  const users = await User.find(filter)
+    .select("username bio profilePicture")
+    .sort({ username: 1 })
+    .limit(20)
+    .lean();
+  const userIds = users.map((item) => item._id);
+  const following = currentUserId
+    ? await Follow.find({ follower: currentUserId, following: { $in: userIds } }).select("following").lean()
+    : [];
+  const followedIds = new Set(following.map((item) => String(item.following)));
+  res.status(200).json({
+    users: users.map((item) => ({ id: String(item._id), ...item, isFollowing: followedIds.has(String(item._id)) })),
+  });
 }
 
 export async function unfollowUser(req: Request, res: Response) {
@@ -382,6 +420,8 @@ export async function deleteMyAccount(req: Request, res: Response) {
   await Follow.deleteMany({
     $or: [{ follower: userId }, { following: userId }],
   });
+
+  await Notification.deleteMany({ $or: [{ recipient: userId }, { actor: userId }] });
 
   await Feed.deleteMany({
     $or: [{ user: userId }, { author: userId }],

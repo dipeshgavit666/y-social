@@ -8,7 +8,8 @@ async function startServer() {
     await connectDB();
     console.log("MongoDB connected successfully! Starting server...");
 
-    const PORT = Number(process.env.X_ZOHO_CATALYST_LISTEN_PORT) || 9000;
+    const PORT =
+      Number(process.env.X_ZOHO_CATALYST_LISTEN_PORT ?? process.env.PORT) || 9000;
 
     const server = app.listen(PORT, "0.0.0.0", () => {
       console.log(`Server running on port ${PORT}`);

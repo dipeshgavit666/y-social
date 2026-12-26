@@ -3,6 +3,7 @@ import { Types } from "mongoose";
 import { distributePost } from "../services/feed.service";
 import { Feed } from "../models/feed.models";
 import { Post } from "../models/post.models";
+import { Notification } from "../models/notification.models";
 
 const POST_LIFETIME = 24 * 60 * 60 * 1000;
 
@@ -356,7 +357,7 @@ export async function createReply(req: Request, res: Response) {
   const parentPost = await Post.findOne({
     _id: postId,
     ...activePostsFilter(),
-  }).select("_id");
+  }).select("_id owner");
 
   if (!parentPost) {
     res.status(404).json({
@@ -370,6 +371,15 @@ export async function createReply(req: Request, res: Response) {
     content: content.trim(),
     parentPost: parentPost._id,
   });
+
+  if (String(parentPost.owner) !== String(userId)) {
+    await Notification.create({
+      recipient: parentPost.owner,
+      actor: userId,
+      type: "reply",
+      post: parentPost._id,
+    });
+  }
 
   const populatedReply = await Post.findById(reply._id)
     .select(PUBLIC_POST_FIELDS)
@@ -474,7 +484,7 @@ export async function toggleLike(req: Request, res: Response) {
     {
       returnDocument: "after",
     },
-  ).select("likes");
+  ).select("likes owner");
 
   if (!post) {
     res.status(404).json({
@@ -484,6 +494,15 @@ export async function toggleLike(req: Request, res: Response) {
   }
 
   const isLiked = post.likes.some((id) => String(id) === String(userId));
+
+  if (isLiked && String(post.owner) !== String(userId)) {
+    await Notification.create({
+      recipient: post.owner,
+      actor: userId,
+      type: "like",
+      post: postId,
+    });
+  }
 
   res.status(200).json({
     message: isLiked ? "Post liked" : "Post unliked",

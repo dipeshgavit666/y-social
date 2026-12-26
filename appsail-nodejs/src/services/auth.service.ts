@@ -77,8 +77,18 @@ export async function registerUser(email: unknown, username: unknown, password: 
     return { ...issueToken(user), isNewUser: true };
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
-      const key = "keyPattern" in error && typeof error.keyPattern === "object" && error.keyPattern !== null && "email" in error.keyPattern ? "email" : "username";
-      throw new AuthError(key === "email" ? "An account with this email already exists. Sign in instead." : "That username is already in use. Choose another one.", 409);
+      const duplicate = error as { keyPattern?: Record<string, unknown>; keyValue?: Record<string, unknown>; message?: string };
+      const [emailExists, usernameExists] = await Promise.all([
+        User.exists({ email: normalizedEmail }),
+        User.exists({ username: normalizedUsername }),
+      ]);
+      if (emailExists || duplicate.keyPattern?.email || duplicate.keyValue?.email || duplicate.message?.includes("email_1")) {
+        throw new AuthError("An account with this email already exists. Sign in instead.", 409);
+      }
+      if (usernameExists || duplicate.keyPattern?.username || duplicate.keyValue?.username || duplicate.message?.includes("username_1")) {
+        throw new AuthError("That username is already in use. Choose another one.", 409);
+      }
+      throw new AuthError("Could not create the account because of a database index conflict. Please retry.", 409);
     }
     throw error;
   }

@@ -1,4 +1,21 @@
-# React + TypeScript + Vite
+# Y Social client
+
+## Local development
+
+The client uses Vite's `/api` proxy in development. Browser requests stay on
+`http://localhost:5173`, and Vite forwards them to the local API on port 9000;
+the browser does not make cross-origin requests.
+
+1. Start a local MongoDB instance and copy `appsail-nodejs/.env.example` to
+   `appsail-nodejs/.env`. Keep `MONGO_URI` pointed at a development database.
+2. In one terminal, run `cd appsail-nodejs && npm install && npm run dev`.
+3. In another terminal, run `cd client && npm install && npm run dev`.
+4. Open `http://localhost:5173`.
+
+`client/.env.development` should keep `VITE_API_URL` empty to use the proxy.
+For a remote API, set that variable to the API server origin explicitly.
+
+## Vite notes
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 

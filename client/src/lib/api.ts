@@ -1,12 +1,9 @@
-// VITE_API_URL may be configured as either the server origin or its API base.
-// Requests below own the /api/v1 prefix, so remove it from the configured URL.
-const API_URL = (import.meta.env.VITE_API_URL ?? "")
-  .replace(/\/+$/, "")
-  .replace(/\/api(?:\/v1)?$/, "");
+const API_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
 
 export type ApiUser = {
   id: string;
   username: string;
+  createdAt?: string;
   email?: string;
   bio?: string;
   profilePicture?: string;
@@ -29,8 +26,23 @@ export type ApiPost = {
 
 export type ApiProfile = {
   user: ApiUser;
-  stats: { followersCount: number; followingCount: number; postsCount: number; repliesCount: number };
+  stats: {
+    followersCount: number;
+    followingCount: number;
+    postsCount: number;
+    repliesCount: number;
+  };
   relationship: { isOwnProfile: boolean; isFollowing: boolean };
+};
+
+export type ApiSearchUser = ApiUser & { isFollowing: boolean };
+export type ApiNotification = {
+  _id: string;
+  type: "follow" | "like" | "reply";
+  actor: { _id: string; username: string; profilePicture?: string };
+  post?: { _id: string; content: string } | null;
+  readAt: string | null;
+  createdAt: string;
 };
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -89,12 +101,35 @@ export const api = {
     ),
   deletePost: (postId: string) =>
     request<void>(`/v1/posts/${postId}`, { method: "DELETE" }),
-  profile: (username: string) => request<ApiProfile>(`/v1/user/${encodeURIComponent(username)}`),
-  userPosts: (username: string) => request<{ posts: ApiPost[] }>(`/v1/user/${encodeURIComponent(username)}/posts?limit=50`),
-  follow: (username: string, isFollowing: boolean) => request<{ isFollowing: boolean }>(`/v1/user/${encodeURIComponent(username)}/follow`, { method: isFollowing ? "DELETE" : "POST" }),
-  updateProfile: (updates: { username?: string; bio?: string }) => request<{ user: ApiUser }>('/v1/user/me', { method: 'PATCH', body: JSON.stringify(updates) }),
-  replies: (postId: string) => request<{ replies: ApiPost[] }>(`/v1/posts/${postId}/replies?limit=50`),
-  createReply: (postId: string, content: string) => request<{ reply: ApiPost }>(`/v1/posts/${postId}/replies`, { method: 'POST', body: JSON.stringify({ content }) }),
+  profile: (username: string) =>
+    request<ApiProfile>(`/v1/user/${encodeURIComponent(username)}`),
+  userPosts: (username: string) =>
+    request<{ posts: ApiPost[] }>(
+      `/v1/user/${encodeURIComponent(username)}/posts?limit=50`,
+    ),
+  follow: (username: string, isFollowing: boolean) =>
+    request<{ isFollowing: boolean }>(
+      `/v1/user/${encodeURIComponent(username)}/follow`,
+      { method: isFollowing ? "DELETE" : "POST" },
+    ),
+  updateProfile: (updates: { username?: string; bio?: string }) =>
+    request<{ user: ApiUser }>("/v1/user/me", {
+      method: "PATCH",
+      body: JSON.stringify(updates),
+    }),
+  replies: (postId: string) =>
+    request<{ replies: ApiPost[] }>(`/v1/posts/${postId}/replies?limit=50`),
+  createReply: (postId: string, content: string) =>
+    request<{ reply: ApiPost }>(`/v1/posts/${postId}/replies`, {
+      method: "POST",
+      body: JSON.stringify({ content }),
+    }),
+  searchUsers: (query: string) =>
+    request<{ users: ApiSearchUser[] }>(`/v1/user/search?q=${encodeURIComponent(query)}`),
+  notifications: () =>
+    request<{ notifications: ApiNotification[]; unreadCount: number }>("/v1/user/notifications?limit=50"),
+  markNotificationsRead: () =>
+    request<{ updatedCount: number }>("/v1/user/notifications/read", { method: "PATCH" }),
 };
 
 export function postTime(createdAt: string) {

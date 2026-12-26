@@ -13,7 +13,7 @@ createRoot(document.getElementById("root")!).render(
         <GrainBackground fixed dim />
         <main className="relative z-10 text-foreground">
           <Routes>
-            <Route path="/" element={<App />} />
+            <Route path="/*" element={<App />} />
             <Route path="/error" element={<ErrorPage />} />
           </Routes>
         </main>

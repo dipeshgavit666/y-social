@@ -30,13 +30,13 @@ import { useLocation, useNavigate } from "react-router";
 const mainLinks = [
   { title: "Home", url: "/", icon: HouseIcon },
   { title: "Explore", url: "/explore", icon: CompassIcon },
-  { title: "Notifications", url: "/notifications", icon: BellIcon, badge: "3" },
+  { title: "Notifications", url: "/notifications", icon: BellIcon },
   { title: "Messages", url: "/messages", icon: EnvelopeIcon, badge: "2" },
   { title: "Bookmarks", url: "/bookmarks", icon: BookmarkIcon },
   { title: "Profile", url: "/profile", icon: UserIcon },
 ];
 
-export function AppSidebar({ user, onSignIn, onSignOut }: { user: ApiUser | null; onSignIn: () => void; onSignOut: () => void }) {
+export function AppSidebar({ user, notificationCount = 0, onSignIn, onSignOut }: { user: ApiUser | null; notificationCount?: number; onSignIn: () => void; onSignOut: () => void }) {
   const location = useLocation();
   const navigate = useNavigate();
   return (
@@ -77,9 +77,9 @@ export function AppSidebar({ user, onSignIn, onSignOut }: { user: ApiUser | null
                     <span className="group-data-[collapsible=icon]:hidden">
                       {item.title}
                     </span>
-                    {item.badge && (
+                    {item.title === "Notifications" && notificationCount > 0 && (
                       <span className="ml-auto rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground group-data-[collapsible=icon]:hidden">
-                        {item.badge}
+                        {notificationCount > 99 ? "99+" : notificationCount}
                       </span>
                     )}
                   </SidebarMenuButton>

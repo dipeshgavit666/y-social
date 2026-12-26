@@ -10,7 +10,7 @@ import { ThemeToggle } from "@/components/theme-switcher";
 import { Feed } from "@/components/social/feed";
 import { RightRail } from "@/components/social/right-rail";
 import { SparkleIcon } from "@phosphor-icons/react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type ApiUser } from "@/lib/api";
 import { useLocation } from "react-router";
 import { BookmarksPage, ExplorePage, MessagesPage, NotificationsPage, ProfilePage, SettingsPage } from "@/pages/SocialPages";
@@ -53,11 +53,23 @@ function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => { try { const value = JSON.parse(localStorage.getItem('ysocial.bookmarks.v1') ?? '[]'); return Array.isArray(value) ? value : [] } catch { return [] } });
   const [knownPosts, setKnownPosts] = useState<ApiPost[]>([]);
-  const page = location.pathname.split('/').filter(Boolean)[0] ?? 'home';
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const pathParts = location.pathname.split('/').filter(Boolean);
+  const page = pathParts[0] ?? 'home';
+  const profileUsername = page === 'profile' && pathParts[1] ? decodeURIComponent(pathParts[1]) : undefined;
   const title = ({ home: 'Home', explore: 'Explore', notifications: 'Notifications', messages: 'Messages', bookmarks: 'Bookmarks', profile: 'Profile', settings: 'Settings' } as Record<string, string>)[page] ?? 'Y Social';
   const bookmarkedPosts = useMemo(() => knownPosts.filter(post => bookmarkedIds.includes(post._id)), [knownPosts, bookmarkedIds]);
 
   useEffect(() => { void api.me().then(({ user: nextUser }) => setUser(nextUser)).catch(() => setUser(null)); }, []);
+  useEffect(() => {
+    if (!user) { setUnreadNotifications(0); return; }
+    let live = true;
+    const refresh = () => { void api.notifications().then(result => { if (live) setUnreadNotifications(result.unreadCount); }).catch(() => undefined); };
+    refresh();
+    const id = window.setInterval(refresh, 30_000);
+    return () => { live = false; window.clearInterval(id); };
+  }, [user]);
+  const clearNotificationBadge = useCallback(() => setUnreadNotifications(0), []);
   useEffect(() => { void api.feed().then(({ posts }) => setKnownPosts(posts)).catch(() => undefined); const sync = () => { try { const value = JSON.parse(localStorage.getItem('ysocial.bookmarks.v1') ?? '[]'); setBookmarkedIds(Array.isArray(value) ? value : []) } catch { setBookmarkedIds([]) } }; window.addEventListener('ysocial:bookmarks', sync); return () => window.removeEventListener('ysocial:bookmarks', sync) }, []);
   useEffect(() => { localStorage.setItem('ysocial.bookmarks.v1', JSON.stringify(bookmarkedIds)); }, [bookmarkedIds]);
 
@@ -72,7 +84,7 @@ function App() {
 
   return (
     <SidebarProvider>
-      <AppSidebar user={user} onSignIn={() => setAuthOpen(true)} onSignOut={() => void signOut()} />
+      <AppSidebar user={user} notificationCount={unreadNotifications} onSignIn={() => setAuthOpen(true)} onSignOut={() => void signOut()} />
 
       <SidebarInset className="bg-transparent">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-white/30 bg-white/30 px-4 backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.03]">
@@ -91,10 +103,10 @@ function App() {
         <main className="mx-auto flex w-full max-w-6xl gap-6 px-3 py-4 sm:px-6">
           <div className="mx-auto w-full max-w-xl flex-1 lg:mx-0">
             {page === 'home' && <Feed user={user} onSignIn={() => setAuthOpen(true)} />}
-            {page === 'explore' && <ExplorePage user={user} onLike={toggleLike} />}
-            {page === 'profile' && <ProfilePage key={location.pathname} user={user} onSignIn={() => setAuthOpen(true)} onLike={toggleLike} onUpdate={setUser} />}
+            {page === 'explore' && <ExplorePage user={user} onSignIn={() => setAuthOpen(true)} onLike={toggleLike} />}
+            {page === 'profile' && <ProfilePage key={location.pathname} username={profileUsername} user={user} onSignIn={() => setAuthOpen(true)} onLike={toggleLike} onUpdate={setUser} />}
             {page === 'messages' && <MessagesPage user={user} />}
-            {page === 'notifications' && <NotificationsPage user={user} />}
+            {page === 'notifications' && <NotificationsPage user={user} onRead={clearNotificationBadge} />}
             {page === 'bookmarks' && <BookmarksPage posts={bookmarkedPosts} user={user} onLike={toggleLike} />}
             {page === 'settings' && <SettingsPage user={user} onSignIn={() => setAuthOpen(true)} onSignOut={() => void signOut()} />}
           </div>

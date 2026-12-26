@@ -14,12 +14,17 @@ import {
 } from "../controllers/user.controllers";
 
 import { requireAuth, optionalAuth } from "../middlewares/auth.middleware";
+import { getNotifications, markNotificationsRead } from "../controllers/notification.controllers";
+import { searchUsers } from "../controllers/user.controllers";
 
 const router = Router();
 
 router.get("/me", requireAuth, getMe);
 router.patch("/me", requireAuth, updateMyProfile);
 router.delete("/me", requireAuth, deleteMyAccount);
+router.get("/notifications", requireAuth, getNotifications);
+router.patch("/notifications/read", requireAuth, markNotificationsRead);
+router.get("/search", optionalAuth, searchUsers);
 router.post("/:username/follow", requireAuth, followUser);
 router.delete("/:username/follow", requireAuth, unfollowUser);
 

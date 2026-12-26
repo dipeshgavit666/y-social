@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import {
   ChatCircleDotsIcon,
   HeartIcon,
@@ -220,12 +221,12 @@ export function PostCard({ post, currentUser, onLike, onDelete, bookmarked = fal
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 text-sm">
-            <span className="truncate font-semibold text-foreground">
+            <Link to={`/profile/${author.handle}`} className="truncate font-semibold text-foreground hover:underline">
               {author.name}
-            </span>
-            <span className="truncate text-muted-foreground">
+            </Link>
+            <Link to={`/profile/${author.handle}`} className="truncate text-muted-foreground hover:underline">
               @{author.handle}
-            </span>
+            </Link>
             <span className="text-muted-foreground">·</span>
             <time className="shrink-0 text-muted-foreground" dateTime={post.createdAt}>{postTime(post.createdAt)}</time>
 
