@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Request, Response, NextFunction } from "express";
-import { getRedisClient } from "../services/redis.service";
+import { getRedisClient, withRedisTimeout } from "../services/redis.service";
 
 type Entry = { value: string; expiresAt: number };
 const memoryCache = new Map<string, Entry>();
@@ -31,7 +31,7 @@ function memorySet(key: string, value: string, ttlSeconds: number) {
 async function readCache(key: string) {
   const client = getRedisClient();
   if (client) {
-    try { return await client.get(key); } catch { /* use local fallback */ }
+    try { return await withRedisTimeout(client.get(key)); } catch { /* use local fallback */ }
   }
   return memoryGet(key);
 }
@@ -40,7 +40,7 @@ async function writeCache(key: string, value: string, ttlSeconds: number) {
   const client = getRedisClient();
   if (client) {
     try {
-      await client.set(key, value, { EX: ttlSeconds });
+      await withRedisTimeout(client.set(key, value, { EX: ttlSeconds }));
       return;
     } catch { /* use local fallback */ }
   }
