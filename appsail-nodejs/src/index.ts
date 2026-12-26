@@ -6,12 +6,14 @@ import { connectDB } from "./config/db";
 import { verifyAccessToken } from "./middlewares/auth.middleware";
 import { addMessageSocket } from "./services/message-sockets.service";
 import { closeRedis, initializeRedis } from "./services/redis.service";
+import { closeFeedDistributionQueue, initializeFeedDistributionQueue } from "./services/feed-queue.service";
 
 async function startServer() {
   try {
     await connectDB();
     console.log("MongoDB connected successfully! Starting server...");
     await initializeRedis();
+    await initializeFeedDistributionQueue();
     const appModule = await import("./app.js");
     const app = appModule.default.default;
 
@@ -70,6 +72,7 @@ async function startServer() {
 
       server.close(async (err) => {
         try {
+          await closeFeedDistributionQueue();
           await closeRedis();
           await mongoose.disconnect();
           console.log("Server and MongoDB closed");

@@ -5,6 +5,7 @@ import { Feed } from "../models/feed.models";
 import { Post } from "../models/post.models";
 import { Notification } from "../models/notification.models";
 import { deleteImage, uploadImage } from "../services/cloudinary.service";
+import { enqueueFeedDistribution } from "../services/feed-queue.service";
 
 const POST_LIFETIME = 24 * 60 * 60 * 1000;
 
@@ -79,7 +80,12 @@ export async function createPost(req: Request, res: Response) {
       imageUrl: uploadedImage?.url ?? "",
       imagePublicId: uploadedImage?.publicId ?? "",
     });
-    await distributePost(post._id, post.owner, post.createdAt);
+    const queued = await enqueueFeedDistribution({
+      postId: String(post._id),
+      ownerId: String(post.owner),
+      createdAt: post.createdAt.toISOString(),
+    });
+    if (!queued) await distributePost(post._id, post.owner, post.createdAt);
   } catch (error) {
     if (post) {
       await Feed.deleteMany({ post: post._id });
