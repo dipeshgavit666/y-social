@@ -12,6 +12,7 @@ export type ApiUser = {
 export type ApiPost = {
   _id: string;
   content: string;
+  imageUrl?: string;
   createdAt: string;
   owner: {
     _id: string;
@@ -34,6 +35,8 @@ export type ApiProfile = {
   };
   relationship: { isOwnProfile: boolean; isFollowing: boolean };
 };
+
+export type ApiFollowUser = { _id: string; username: string; bio?: string; profilePicture?: string };
 
 export type ApiSearchUser = ApiUser & { isFollowing: boolean };
 export type ApiNotification = {
@@ -62,11 +65,12 @@ export type ApiConversation = {
 };
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
   const response = await fetch(`${API_URL}/api${path}`, {
     ...init,
     credentials: "include",
     headers: {
-      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...(init.body && !isFormData ? { "Content-Type": "application/json" } : {}),
       ...init.headers,
     },
   });
@@ -103,11 +107,15 @@ export const api = {
   feed: () => request<{ posts: ApiPost[] }>("/v1/posts/feed?limit=50"),
   followingFeed: () =>
     request<{ posts: ApiPost[] }>("/v1/posts/feed/following?limit=50"),
-  createPost: (content: string) =>
-    request<{ post: ApiPost }>("/v1/posts", {
-      method: "POST",
-      body: JSON.stringify({ content }),
-    }),
+  createPost: (content: string, image?: File) => {
+    if (image) {
+      const body = new FormData();
+      body.set("content", content);
+      body.set("image", image);
+      return request<{ post: ApiPost }>("/v1/posts", { method: "POST", body });
+    }
+    return request<{ post: ApiPost }>("/v1/posts", { method: "POST", body: JSON.stringify({ content }) });
+  },
   like: (postId: string) =>
     request<{ isLiked: boolean; likesCount: number }>(
       `/v1/posts/${postId}/like`,
@@ -133,6 +141,13 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(updates),
     }),
+  updateProfilePicture: (image: File) => {
+    const body = new FormData();
+    body.set("image", image);
+    return request<{ user: ApiUser }>("/v1/user/me/profile-picture", { method: "PATCH", body });
+  },
+  followers: (username: string) => request<{ followers: ApiFollowUser[] }>(`/v1/user/${encodeURIComponent(username)}/followers?limit=50`),
+  following: (username: string) => request<{ following: ApiFollowUser[] }>(`/v1/user/${encodeURIComponent(username)}/following?limit=50`),
   replies: (postId: string) =>
     request<{ replies: ApiPost[] }>(`/v1/posts/${postId}/replies?limit=50`),
   createReply: (postId: string, content: string) =>

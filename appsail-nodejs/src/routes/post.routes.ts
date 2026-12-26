@@ -13,6 +13,7 @@ import {
 import { getPersonalizedFeed } from "../controllers/feed.controllers";
 
 import { requireAuth, optionalAuth } from "../middlewares/auth.middleware";
+import { parseImageUpload } from "../middlewares/image-upload.middleware";
 
 const router = Router();
 
@@ -20,7 +21,7 @@ const router = Router();
 router.get("/feed", optionalAuth, getFeed);
 router.get("/feed/following", requireAuth, getPersonalizedFeed);
 
-router.post("/", requireAuth, createPost);
+router.post("/", requireAuth, parseImageUpload, createPost);
 router.get("/:postId", optionalAuth, getPostById);
 router.patch("/:postId", requireAuth, updatePost);
 router.delete("/:postId", requireAuth, deletePost);

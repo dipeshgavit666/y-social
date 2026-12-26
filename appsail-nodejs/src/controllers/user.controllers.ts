@@ -5,6 +5,7 @@ import { Follow } from "../models/follow.models";
 import { Post } from "../models/post.models";
 import { Feed } from "../models/feed.models";
 import { Notification } from "../models/notification.models";
+import { deleteImage, uploadImage } from "../services/cloudinary.service";
 import {
   addRecentPostsToFeed,
   removeAuthorFromFeed,
@@ -236,6 +237,41 @@ export async function updateMyProfile(req: Request, res: Response) {
 
     throw error;
   }
+}
+
+export async function updateMyProfilePicture(req: Request, res: Response) {
+  if (!req.file) {
+    res.status(400).json({ message: "Choose an image first" });
+    return;
+  }
+
+  const user = await User.findById(res.locals.userId).select("username email bio profilePicture profilePicturePublicId createdAt updatedAt");
+  if (!user) {
+    res.status(404).json({ message: "User not found" });
+    return;
+  }
+
+  const uploaded = await uploadImage(req.file, "profiles");
+  const previousPublicId = user.profilePicturePublicId;
+  user.profilePicture = uploaded.url;
+  user.profilePicturePublicId = uploaded.publicId;
+  try {
+    await user.save();
+  } catch (error) {
+    await deleteImage(uploaded.publicId).catch(() => undefined);
+    throw error;
+  }
+  if (previousPublicId) await deleteImage(previousPublicId).catch((error) => console.error("Could not remove replaced profile image:", error));
+
+  res.status(200).json({ user: {
+    id: String(user._id),
+    username: user.username,
+    email: user.email,
+    bio: user.bio,
+    profilePicture: user.profilePicture,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+  } });
 }
 
 // Get user's followers

@@ -4,6 +4,7 @@ import { distributePost } from "../services/feed.service";
 import { Feed } from "../models/feed.models";
 import { Post } from "../models/post.models";
 import { Notification } from "../models/notification.models";
+import { deleteImage, uploadImage } from "../services/cloudinary.service";
 
 const POST_LIFETIME = 24 * 60 * 60 * 1000;
 
@@ -52,11 +53,12 @@ function paginationMeta(page: number, limit: number, total: number) {
 // Create post
 export async function createPost(req: Request, res: Response) {
   const userId = res.locals.userId;
-  const { content } = req.body ?? {};
+  const content = typeof req.body?.content === "string" ? req.body.content : "";
+  const image = req.file;
 
-  if (typeof content !== "string" || !content.trim()) {
+  if (!content.trim() && !image) {
     res.status(400).json({
-      message: "Post content is required",
+      message: "Add text or an image to your post",
     });
     return;
   }
@@ -68,16 +70,22 @@ export async function createPost(req: Request, res: Response) {
     return;
   }
 
-  const post = await Post.create({
-    owner: userId,
-    content: content.trim(),
-  });
-
+  const uploadedImage = image ? await uploadImage(image, "posts") : null;
+  let post;
   try {
+    post = await Post.create({
+      owner: userId,
+      content: content.trim(),
+      imageUrl: uploadedImage?.url ?? "",
+      imagePublicId: uploadedImage?.publicId ?? "",
+    });
     await distributePost(post._id, post.owner, post.createdAt);
   } catch (error) {
-    await Feed.deleteMany({ post: post._id });
-    await Post.findByIdAndDelete(post._id);
+    if (post) {
+      await Feed.deleteMany({ post: post._id });
+      await Post.findByIdAndDelete(post._id);
+    }
+    if (uploadedImage) await deleteImage(uploadedImage.publicId).catch(() => undefined);
     throw error;
   }
 
@@ -315,11 +323,13 @@ export async function deletePost(req: Request, res: Response) {
     }
   }
 
+  const postsToDelete = await Post.find({ _id: { $in: idsToDelete } }).select("imagePublicId").lean();
   await Post.deleteMany({
     _id: { $in: idsToDelete },
   });
 
   await Feed.deleteMany({ post: { $in: idsToDelete } });
+  await Promise.allSettled(postsToDelete.map((item) => item.imagePublicId ? deleteImage(item.imagePublicId) : Promise.resolve()));
 
   res.status(200).json({
     message: "Post and its replies deleted successfully",

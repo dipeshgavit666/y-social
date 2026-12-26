@@ -7,7 +7,7 @@ import {
   BookmarkSimpleIcon,
 } from '@phosphor-icons/react'
 
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -44,15 +44,18 @@ function AvatarBubble({
   name,
   initials,
   tint,
+  profilePicture,
   size = 'default',
 }: {
   name: string
   initials: string
   tint: string
+  profilePicture?: string
   size?: 'default' | 'lg'
 }) {
   return (
     <Avatar size={size} className="shrink-0 ring-2 ring-white/60 dark:ring-white/10">
+      {profilePicture && <AvatarImage src={profilePicture} alt={name} />}
       <AvatarFallback
         className={cn(
           'bg-gradient-to-br text-sm font-semibold text-white',
@@ -206,6 +209,7 @@ export function PostCard({ post, currentUser, onLike, onDelete, bookmarked = fal
     handle: post.owner.username,
     initials: post.owner.username.slice(0, 2).toUpperCase(),
     tint: 'from-orange-400 to-rose-500',
+    profilePicture: post.owner.profilePicture,
   }
   const createdAt = new Date(post.createdAt).getTime()
   const isOwner = currentUser?.id === post.owner._id
@@ -217,6 +221,7 @@ export function PostCard({ post, currentUser, onLike, onDelete, bookmarked = fal
           name={author.name}
           initials={author.initials}
           tint={author.tint}
+          profilePicture={author.profilePicture}
         />
 
         <div className="min-w-0 flex-1">
@@ -253,9 +258,8 @@ export function PostCard({ post, currentUser, onLike, onDelete, bookmarked = fal
             </DropdownMenu>
           </div>
 
-          <p className="mt-1.5 text-[15px] leading-relaxed whitespace-pre-wrap text-foreground/90">
-            {post.content}
-          </p>
+          {post.content && <p className="mt-1.5 text-[15px] leading-relaxed whitespace-pre-wrap text-foreground/90">{post.content}</p>}
+          {post.imageUrl && <a href={post.imageUrl} target="_blank" rel="noopener noreferrer" className="mt-3 block overflow-hidden rounded-xl border border-border/50"><img src={post.imageUrl} alt={`Image posted by @${post.owner.username}`} loading="lazy" className="max-h-[32rem] w-full object-contain bg-black/[0.03] dark:bg-white/[0.03]" /></a>}
 
           <div className="mt-3 flex items-center justify-between">
             <ActionButton

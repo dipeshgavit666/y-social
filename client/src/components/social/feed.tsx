@@ -53,10 +53,10 @@ export function Feed({ user, onSignIn }: { user: ApiUser | null; onSignIn: () =>
     return () => window.clearInterval(id)
   }, [tab, refreshFollowing])
 
-  async function createPost(content: string): Promise<boolean> {
+  async function createPost(content: string, image?: File): Promise<boolean> {
     if (!user) { onSignIn(); return false }
     try {
-      const result = await api.createPost(content)
+      const result = await api.createPost(content, image)
       setPosts((current) => [result.post, ...current])
       setFollowingPosts((current) => [result.post, ...current])
       return true

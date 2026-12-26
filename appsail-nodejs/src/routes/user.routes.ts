@@ -4,6 +4,7 @@ import {
   getMe,
   getUserByUsername,
   updateMyProfile,
+  updateMyProfilePicture,
   getUserFollowers,
   getUserFollowing,
   getUserPosts,
@@ -16,11 +17,13 @@ import {
 import { requireAuth, optionalAuth } from "../middlewares/auth.middleware";
 import { getNotifications, markNotificationsRead } from "../controllers/notification.controllers";
 import { searchUsers } from "../controllers/user.controllers";
+import { parseImageUpload } from "../middlewares/image-upload.middleware";
 
 const router = Router();
 
 router.get("/me", requireAuth, getMe);
 router.patch("/me", requireAuth, updateMyProfile);
+router.patch("/me/profile-picture", requireAuth, parseImageUpload, updateMyProfilePicture);
 router.delete("/me", requireAuth, deleteMyAccount);
 router.get("/notifications", requireAuth, getNotifications);
 router.patch("/notifications/read", requireAuth, markNotificationsRead);

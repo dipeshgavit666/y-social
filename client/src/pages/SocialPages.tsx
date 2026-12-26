@@ -10,7 +10,7 @@ import {
   WifiHighIcon,
   WifiSlashIcon,
 } from "@phosphor-icons/react";
-import { api, postTime, type ApiConversation, type ApiDirectMessage, type ApiNotification, type ApiPost, type ApiProfile, type ApiSearchUser, type ApiUser } from "@/lib/api";
+import { api, postTime, type ApiConversation, type ApiDirectMessage, type ApiFollowUser, type ApiNotification, type ApiPost, type ApiProfile, type ApiSearchUser, type ApiUser } from "@/lib/api";
 import { PostCard } from "@/components/social/post-card";
 import { GlassPanel } from "@/components/social/glass-panel";
 import { Button } from "@/components/ui/button";
@@ -155,9 +155,23 @@ export function ProfilePage({
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
   const [bio, setBio] = useState("");
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [avatarPreview, setAvatarPreview] = useState("");
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState("");
+  const [listType, setListType] = useState<"followers" | "following" | null>(null);
+  const [connectionUsers, setConnectionUsers] = useState<ApiFollowUser[]>([]);
+  const [connectionsLoading, setConnectionsLoading] = useState(false);
+  const [connectionsError, setConnectionsError] = useState("");
   const [busy, setBusy] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
   const navigate = useNavigate();
+  useEffect(() => {
+    if (!avatarFile) { setAvatarPreview(""); return }
+    const url = URL.createObjectURL(avatarFile);
+    setAvatarPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [avatarFile]);
   useEffect(() => {
     if (!username) return;
     let live = true;
@@ -229,6 +243,38 @@ export function ProfilePage({
       setBusy(false);
     }
   }
+  async function saveAvatar() {
+    if (!avatarFile) return;
+    setAvatarBusy(true);
+    setAvatarError("");
+    try {
+      const result = await api.updateProfilePicture(avatarFile);
+      onUpdate(result.user);
+      setProfile({ ...p, user: { ...p.user, ...result.user } });
+      setAvatarFile(null);
+    } catch (e) {
+      setAvatarError(e instanceof Error ? e.message : "Could not save profile picture.");
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+  async function toggleConnectionList(type: "followers" | "following") {
+    if (listType === type) { setListType(null); return }
+    setListType(type);
+    setConnectionsLoading(true);
+    setConnectionsError("");
+    try {
+      const users = type === "followers"
+        ? (await api.followers(p.user.username)).followers
+        : (await api.following(p.user.username)).following;
+      setConnectionUsers(users);
+    } catch (e) {
+      setConnectionsError(e instanceof Error ? e.message : `Could not load ${type}.`);
+      setConnectionUsers([]);
+    } finally {
+      setConnectionsLoading(false);
+    }
+  }
   return (
     <section>
       <div className="overflow-hidden rounded-3xl border border-white/40 bg-white/40 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.04]">
@@ -240,7 +286,7 @@ export function ProfilePage({
         <div className="px-5 pb-5 sm:px-7">
           <div className="-mt-11 flex items-end justify-between">
             <div className="grid size-24 place-items-center rounded-full border-[5px] border-background bg-gradient-to-br from-orange-400 to-rose-500 text-2xl font-bold text-white shadow-lg sm:size-28">
-              {p.user.profilePicture ? <img src={p.user.profilePicture} alt={`@${p.user.username}`} className="size-full rounded-full object-cover" /> : p.user.username.slice(0, 2).toUpperCase()}
+              {(avatarPreview || p.user.profilePicture) ? <img src={avatarPreview || p.user.profilePicture} alt={`@${p.user.username}`} className="size-full rounded-full object-cover" /> : p.user.username.slice(0, 2).toUpperCase()}
             </div>
             <div className="mb-1 flex gap-2">
               {p.relationship.isOwnProfile ? <Button variant="outline" className="rounded-full" onClick={() => setEditing(!editing)}>{editing ? "Cancel" : "Edit profile"}</Button> : <>
@@ -254,6 +300,15 @@ export function ProfilePage({
           <div className="mt-3"><p className="font-montserrat text-xl font-bold tracking-tight">@{p.user.username}</p><p className="mt-1 text-xs text-muted-foreground">On Y Social since {new Date(p.user.createdAt ?? Date.now()).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</p></div>
         {editing ? (
           <div className="mt-3">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <label className="cursor-pointer rounded-xl border border-input bg-background/60 px-3 py-2 text-sm hover:bg-muted/60">
+                Choose profile photo
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" className="sr-only" onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (!file) return; if (file.size > 8 * 1024 * 1024) { setAvatarError("Choose an image that is 8 MB or smaller."); return } setAvatarError(""); setAvatarFile(file) }} />
+              </label>
+              {avatarFile && <Button size="sm" disabled={avatarBusy} onClick={() => void saveAvatar()}>{avatarBusy ? "Uploading…" : "Save photo"}</Button>}
+              {avatarFile && <Button size="sm" variant="ghost" disabled={avatarBusy} onClick={() => setAvatarFile(null)}>Cancel</Button>}
+            </div>
+            {avatarError && <p role="alert" className="mb-2 text-xs text-destructive">{avatarError}</p>}
             <Textarea
               maxLength={160}
               value={bio}
@@ -273,8 +328,10 @@ export function ProfilePage({
           </p>
         )}
         <div className="mt-5 grid grid-cols-3 gap-2 border-t border-border/60 pt-4">
-          {[{ value: p.stats.postsCount, label: 'Posts' }, { value: p.stats.followersCount, label: 'Followers' }, { value: p.stats.followingCount, label: 'Following' }].map(stat => <div key={stat.label} className="rounded-2xl bg-muted/40 px-3 py-3 text-center"><p className="font-montserrat text-lg font-bold tabular-nums">{stat.value}</p><p className="mt-0.5 text-xs text-muted-foreground">{stat.label}</p></div>)}
+          <div className="rounded-2xl bg-muted/40 px-3 py-3 text-center"><p className="font-montserrat text-lg font-bold tabular-nums">{p.stats.postsCount}</p><p className="mt-0.5 text-xs text-muted-foreground">Posts</p></div>
+          {(["followers", "following"] as const).map((type) => <button key={type} type="button" aria-expanded={listType === type} onClick={() => void toggleConnectionList(type)} className="rounded-2xl bg-muted/40 px-3 py-3 text-center hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><p className="font-montserrat text-lg font-bold tabular-nums">{p.stats[type === "followers" ? "followersCount" : "followingCount"]}</p><p className="mt-0.5 text-xs text-muted-foreground">{type === "followers" ? "Followers" : "Following"}</p></button>)}
         </div>
+        {listType && <div className="mt-3 rounded-2xl border border-border/60 bg-background/50 p-3"><p className="mb-2 text-sm font-semibold capitalize">{listType}</p>{connectionsLoading ? <p className="py-3 text-center text-sm text-muted-foreground">Loading…</p> : connectionsError ? <p role="alert" className="py-3 text-sm text-destructive">{connectionsError}</p> : connectionUsers.length ? <div className="max-h-64 divide-y divide-border/50 overflow-y-auto">{connectionUsers.map((person) => <Link key={person._id} to={`/profile/${person.username}`} className="flex items-center gap-3 py-2 hover:bg-muted/40"><Avatar size="sm"><AvatarImage src={person.profilePicture} /><AvatarFallback>{person.username.slice(0, 2).toUpperCase()}</AvatarFallback></Avatar><span className="text-sm font-medium">@{person.username}</span></Link>)}</div> : <p className="py-3 text-center text-sm text-muted-foreground">No {listType} yet.</p>}</div>}
         </div>
       </div>
       <div className="mb-3 mt-6 flex items-center justify-between"><h3 className="font-montserrat text-base font-semibold">Posts</h3><span className="text-xs text-muted-foreground">Recent activity</span></div>

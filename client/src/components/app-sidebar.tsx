@@ -21,7 +21,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ApiUser } from "@/lib/api";
@@ -130,6 +130,7 @@ export function AppSidebar({ user, notificationCount = 0, onSignIn, onSignOut }:
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" className="rounded-xl">
               <Avatar className="ring-2 ring-white/60 dark:ring-white/10">
+                {user?.profilePicture && <AvatarImage src={user.profilePicture} alt={`@${user.username}`} />}
                 <AvatarFallback
                   className={cn(
                     "bg-gradient-to-br text-xs font-semibold text-white",
