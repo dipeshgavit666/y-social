@@ -8,6 +8,7 @@ import postRouter from "./routes/post.routes";
 import userRouter from "./routes/user.routes";
 import messageRouter from "./routes/message.routes";
 import { apiRateLimit } from "./middleware/rate-limit.middleware";
+import { ImageModerationError } from "./services/cloudinary.service";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -43,5 +44,13 @@ app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/posts", postRouter);
 app.use("/api/v1/user", userRouter);
 app.use("/api/v1/messages", messageRouter);
+
+app.use((error: unknown, _req: Request, res: Response, next: express.NextFunction) => {
+  if (error instanceof ImageModerationError) {
+    res.status(error.status).json({ message: error.message });
+    return;
+  }
+  next(error);
+});
 
 export default app;

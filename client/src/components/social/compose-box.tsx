@@ -76,9 +76,9 @@ export function ComposeBox({ user, onSignIn, onPost }: { user: ApiUser | null; o
 
           <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-3">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" className="hidden" onChange={(event) => { const selected = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (!selected) return; if (selected.size > 8 * 1024 * 1024) { setImageError('Choose an image that is 8 MB or smaller.'); return } setImageError(''); setImage(selected) }} />
+              <input ref={fileInput} type="file" accept="image/jpeg,image/png" className="hidden" onChange={(event) => { const selected = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (!selected) return; if (!['image/jpeg', 'image/png'].includes(selected.type)) { setImageError('Choose a JPEG or non-animated PNG image.'); return } if (selected.size > 8 * 1024 * 1024) { setImageError('Choose an image that is 8 MB or smaller.'); return } setImageError(''); setImage(selected) }} />
               <button type="button" disabled={!user || posting} onClick={() => fileInput.current?.click()} aria-label="Add an image to your post" className="grid size-8 place-items-center rounded-full text-primary hover:bg-primary/10 disabled:opacity-50"><ImageIcon className="size-[18px]" /></button>
-              <span>Disappears in 24 hours</span>
+              <span>JPEG or non-animated PNG up to 8 MB · Disappears in 24 hours</span>
             </div>
 
             <div className="flex items-center gap-3">

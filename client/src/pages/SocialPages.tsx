@@ -302,8 +302,9 @@ export function ProfilePage({
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <label className="cursor-pointer rounded-xl border border-input bg-background/60 px-3 py-2 text-sm hover:bg-muted/60">
                 Choose profile photo
-                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" className="sr-only" onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (!file) return; if (file.size > 8 * 1024 * 1024) { setAvatarError("Choose an image that is 8 MB or smaller."); return } setAvatarError(""); setAvatarFile(file) }} />
+                <input type="file" accept="image/jpeg,image/png" className="sr-only" onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (!file) return; if (!["image/jpeg", "image/png"].includes(file.type)) { setAvatarError("Choose a JPEG or non-animated PNG image."); return } if (file.size > 8 * 1024 * 1024) { setAvatarError("Choose an image that is 8 MB or smaller."); return } setAvatarError(""); setAvatarFile(file) }} />
               </label>
+              <span className="text-xs text-muted-foreground">JPEG or non-animated PNG, up to 8 MB</span>
               {avatarFile && <Button size="sm" disabled={avatarBusy} onClick={() => void saveAvatar()}>{avatarBusy ? "Uploading…" : "Save photo"}</Button>}
               {avatarFile && <Button size="sm" variant="ghost" disabled={avatarBusy} onClick={() => setAvatarFile(null)}>Cancel</Button>}
             </div>
