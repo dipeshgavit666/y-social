@@ -12,6 +12,23 @@ export const connectDB = async () => {
     await mongoose.connect(mongouri, { autoIndex: false });
 
     const indexes = await User.collection.indexes();
+    // Keep legacy Clerk IDs unique without indexing accounts that lack one.
+    const clerkIndex = indexes.find(
+      (index) => Object.keys(index.key).length === 1 && index.key.clerkId === 1 && index.unique === true,
+    );
+    if (clerkIndex && clerkIndex.sparse !== true && !clerkIndex.partialFilterExpression) {
+      try {
+        await User.collection.dropIndex(clerkIndex.name!);
+      } catch (error) {
+        // Another instance may have already replaced the legacy index.
+        const remaining = await User.collection.indexes();
+        if (remaining.some((index) => index.name === clerkIndex.name && index.sparse !== true)) throw error;
+      }
+      await User.collection.createIndex(
+        { clerkId: 1 },
+        { unique: true, sparse: true, name: clerkIndex.name },
+      );
+    }
     const emailIndex = indexes.find(
       (index) => Object.keys(index.key).length === 1 && index.key.email === 1,
     );

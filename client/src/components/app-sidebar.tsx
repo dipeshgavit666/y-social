@@ -3,7 +3,6 @@ import {
   CompassIcon,
   BellIcon,
   EnvelopeIcon,
-  BookmarkIcon,
   UserIcon,
   GearIcon,
   SignOutIcon,
@@ -32,7 +31,6 @@ const mainLinks = [
   { title: "Explore", url: "/explore", icon: CompassIcon },
   { title: "Notifications", url: "/notifications", icon: BellIcon },
   { title: "Messages", url: "/messages", icon: EnvelopeIcon, badge: "2" },
-  { title: "Bookmarks", url: "/bookmarks", icon: BookmarkIcon },
   { title: "Profile", url: "/profile", icon: UserIcon },
 ];
 
@@ -44,7 +42,7 @@ export function AppSidebar({ user, notificationCount = 0, onSignIn, onSignOut }:
       collapsible="icon"
       className="[&_[data-sidebar=sidebar-inner]]:border-r [&_[data-sidebar=sidebar-inner]]:border-white/40 [&_[data-sidebar=sidebar-inner]]:bg-white/30 [&_[data-sidebar=sidebar-inner]]:backdrop-blur-xl dark:[&_[data-sidebar=sidebar-inner]]:border-white/10 dark:[&_[data-sidebar=sidebar-inner]]:bg-white/[0.03]"
     >
-      <SidebarHeader>
+      <SidebarHeader className="md:px-4 md:pt-3 group-data-[collapsible=icon]:px-2">
         <div className="flex items-center gap-2 p-1">
           <img
             src="/assets/logo.svg"
@@ -59,10 +57,10 @@ export function AppSidebar({ user, notificationCount = 0, onSignIn, onSignOut }:
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarGroup>
+        <SidebarGroup className="md:px-4 md:py-1 group-data-[collapsible=icon]:px-2">
           <SidebarGroupLabel>Menu</SidebarGroupLabel>
 
-          <SidebarMenu>
+          <SidebarMenu className="md:gap-1">
             {mainLinks.map((item) => {
               const Icon = item.icon;
               return (
@@ -71,7 +69,7 @@ export function AppSidebar({ user, notificationCount = 0, onSignIn, onSignOut }:
                     render={<a href={item.title === 'Profile' && user ? `/profile/${user.username}` : item.url} onClick={(event) => { event.preventDefault(); navigate(item.title === 'Profile' && user ? `/profile/${user.username}` : item.url) }} />}
                     tooltip={item.title}
                     isActive={item.url === '/' ? location.pathname === '/' : location.pathname.startsWith(item.url)}
-                    className="rounded-xl"
+                    className="rounded-full md:h-12 md:gap-4 md:px-3 md:text-base md:[&_svg]:size-6 group-data-[collapsible=icon]:[&_svg]:size-4"
                   >
                     <Icon weight="regular" />
                     <span className="group-data-[collapsible=icon]:hidden">
@@ -89,15 +87,15 @@ export function AppSidebar({ user, notificationCount = 0, onSignIn, onSignOut }:
           </SidebarMenu>
         </SidebarGroup>
 
-        <div className="px-3 group-data-[collapsible=icon]:px-1">
-          <Button className="w-full gap-2" size="lg" onClick={() => { if (!user) onSignIn(); else navigate('/'); }}>
+        <div className="px-3 md:px-4 group-data-[collapsible=icon]:px-1">
+          <Button className="w-full gap-2 md:h-12 md:rounded-full" size="lg" onClick={() => { if (!user) onSignIn(); else navigate('/'); }}>
             <PlusIcon weight="bold" className="size-4" />
             <span className="group-data-[collapsible=icon]:hidden">Post</span>
           </Button>
         </div>
       </SidebarContent>
 
-      <SidebarFooter>
+      <SidebarFooter className="md:px-4 md:pb-3 group-data-[collapsible=icon]:px-2">
         <div className="rounded-xl border border-border/60 bg-background/50 p-3 group-data-[collapsible=icon]:hidden">
           <p className="mb-2 text-xs font-semibold text-foreground">Connect with developer</p>
           <div className="flex gap-3 text-xs text-muted-foreground">
@@ -165,7 +163,6 @@ export function MobileBottomNav({ user, notificationCount = 0 }: { user: ApiUser
     { title: "Post", url: "/", icon: PlusIcon },
     mainLinks[2],
     mainLinks[4],
-    mainLinks[5],
   ];
 
   return (

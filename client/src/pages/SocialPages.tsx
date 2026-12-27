@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import {
   ChatCircleDotsIcon,
   EnvelopeIcon,
@@ -122,7 +122,6 @@ export function ExplorePage({
               post={post}
               currentUser={user}
               onLike={() => onLike(post)}
-              onDelete={() => undefined}
             />
           ))}
         </div>
@@ -284,13 +283,13 @@ export function ProfilePage({
           <span className="absolute bottom-4 left-5 text-xs font-semibold tracking-[0.24em] text-white/80">Y SOCIAL</span>
         </div>
         <div className="px-5 pb-5 sm:px-7">
-          <div className="-mt-11 flex items-end justify-between">
+          <div className="relative z-10 -mt-11 flex items-end justify-between">
             <div className="grid size-24 place-items-center rounded-full border-[5px] border-background bg-gradient-to-br from-orange-400 to-rose-500 text-2xl font-bold text-white shadow-lg sm:size-28">
               {(avatarPreview || p.user.profilePicture) ? <img src={avatarPreview || p.user.profilePicture} alt={`@${p.user.username}`} className="size-full rounded-full object-cover" /> : p.user.username.slice(0, 2).toUpperCase()}
             </div>
             <div className="mb-1 flex gap-2">
               {p.relationship.isOwnProfile ? <Button variant="outline" className="rounded-full" onClick={() => setEditing(!editing)}>{editing ? "Cancel" : "Edit profile"}</Button> : <>
-                <Button variant="outline" className="rounded-full" onClick={() => navigate('/messages')}>Message</Button>
+                <Button variant="outline" className="rounded-full" onClick={() => user ? navigate(`/messages?to=${encodeURIComponent(p.user.username)}`) : onSignIn()}>Message</Button>
                 <Button disabled={followBusy} variant={p.relationship.isFollowing ? "outline" : "default"} className="min-w-28 rounded-full" onClick={() => void follow()}>
                   <UserPlusIcon className="mr-1 size-4" />{followBusy ? 'Saving…' : p.relationship.isFollowing ? "Following" : "Follow"}
                 </Button>
@@ -343,7 +342,6 @@ export function ProfilePage({
               post={post}
               currentUser={user}
               onLike={() => onLike(post)}
-              onDelete={() => undefined}
             />
           ))}
         </div>
@@ -358,6 +356,8 @@ export function ProfilePage({
 }
 
 export function MessagesPage({ user }: { user: ApiUser | null }) {
+  const location = useLocation();
+  const requestedUsername = new URLSearchParams(location.search).get("to")?.trim().toLowerCase() ?? "";
   const [conversations, setConversations] = useState<ApiConversation[]>([]);
   const [selected, setSelected] = useState<ApiConversation["user"] | null>(null);
   const [messages, setMessages] = useState<ApiDirectMessage[]>([]);
@@ -370,6 +370,7 @@ export function MessagesPage({ user }: { user: ApiUser | null }) {
   const scroll = useChatScroll<HTMLDivElement>({ count: messages.length });
   const selectedRef = useRef(selected);
   const messagesRef = useRef(messages);
+  const selectionRequest = useRef(0);
   selectedRef.current = selected;
   messagesRef.current = messages;
 
@@ -385,30 +386,46 @@ export function MessagesPage({ user }: { user: ApiUser | null }) {
   }, []);
 
   const refreshSelected = useCallback(async (partner: ApiConversation["user"]) => {
+    const request = ++selectionRequest.current;
     try {
       const result = await api.conversation(partner.username);
+      if (request !== selectionRequest.current) return;
       const now = new Date().toISOString();
       setSelected(result.user);
       setMessages(result.messages.map((message) => String(message.sender._id) === user?.id ? message : { ...message, readAt: message.readAt ?? now }));
       void api.markConversationRead(partner.username).catch(() => undefined);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load this conversation.");
+      if (request === selectionRequest.current) setError(err instanceof Error ? err.message : "Could not load this conversation.");
     }
   }, [user?.id]);
 
   useEffect(() => {
     if (!user) return;
-    void api.conversations().then(({ conversations: result }) => {
-      setConversations(result);
-      if (result[0]) return api.conversation(result[0].user.username).then((thread) => {
+    let cancelled = false;
+    const request = ++selectionRequest.current;
+    setLoading(true);
+    setError("");
+    void (async () => {
+      try {
+        const { conversations: result } = await api.conversations();
+        if (cancelled) return;
+        setConversations(result);
+        const target = requestedUsername || result[0]?.user.username;
+        if (!target || target === user.username) return;
+        const thread = await api.conversation(target);
+        if (cancelled || request !== selectionRequest.current) return;
         setSelected(thread.user);
         const now = new Date().toISOString();
         setMessages(thread.messages.map((message) => String(message.sender._id) === user.id ? message : { ...message, readAt: message.readAt ?? now }));
         void api.markConversationRead(thread.user.username).catch(() => undefined);
-      });
-      return undefined;
-    }).catch((err) => setError(err instanceof Error ? err.message : "Could not load messages.")).finally(() => setLoading(false));
-  }, [user]);
+      } catch (err) {
+        if (!cancelled && request === selectionRequest.current) setError(err instanceof Error ? err.message : "Could not load messages.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user, requestedUsername]);
 
   useEffect(() => {
     if (!user) return;
@@ -468,6 +485,7 @@ export function MessagesPage({ user }: { user: ApiUser | null }) {
     const id = window.setInterval(() => {
       void refreshConversations();
       if (selectedRef.current) void api.conversation(selectedRef.current.username).then((result) => {
+        if (selectedRef.current?.username !== result.user.username) return;
         setMessages((current) => {
           const byId = new Map(current.map((message) => [message._id, message]));
           return result.messages.map((message) => ({ ...message, readAt: byId.get(message._id)?.readAt ?? message.readAt }));
@@ -486,13 +504,15 @@ export function MessagesPage({ user }: { user: ApiUser | null }) {
   async function start() {
     const name = newName.trim().replace(/^@/, "").toLowerCase();
     if (!name || name === signedInUser.username) return;
+    const request = ++selectionRequest.current;
     setError("");
     try {
       const result = await api.conversation(name);
+      if (request !== selectionRequest.current) return;
       setSelected(result.user);
       setMessages(result.messages);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start this conversation.");
+      if (request === selectionRequest.current) setError(err instanceof Error ? err.message : "Could not start this conversation.");
     }
     setNewName("");
   }
@@ -593,44 +613,6 @@ export function MessagesPage({ user }: { user: ApiUser | null }) {
   );
 }
 
-export function BookmarksPage({
-  posts,
-  user,
-  onLike,
-}: {
-  posts: ApiPost[];
-  user: ApiUser | null;
-  onLike: (post: ApiPost) => void;
-}) {
-  return (
-    <section>
-      <PageTitle title="Bookmarks" subtitle="Posts you saved for later." />
-      {!user ? (
-        <Empty
-          title="Sign in to view bookmarks"
-          body="Your saved posts are available when you sign in on this device."
-        />
-      ) : posts.length ? (
-        <div className="flex flex-col gap-3">
-          {posts.map((p) => (
-            <PostCard
-              key={p._id}
-              post={p}
-              currentUser={user}
-              onLike={() => onLike(p)}
-              onDelete={() => undefined}
-            />
-          ))}
-        </div>
-      ) : (
-        <Empty
-          title="No bookmarks yet"
-          body="Save a post from its options menu and it will appear here."
-        />
-      )}
-    </section>
-  );
-}
 export function NotificationsPage({ user, onRead }: { user: ApiUser | null; onRead: () => void }) {
   const [notifications, setNotifications] = useState<ApiNotification[]>([]);
   const [loading, setLoading] = useState(Boolean(user));
@@ -661,11 +643,34 @@ export function SettingsPage({
   user,
   onSignIn,
   onSignOut,
+  onAccountDeleted,
 }: {
   user: ApiUser | null;
   onSignIn: () => void;
   onSignOut: () => void;
+  onAccountDeleted: () => void;
 }) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmation, setConfirmation] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
+  async function deleteAccount() {
+    if (!user || confirmation !== user.username || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await api.deleteAccount();
+      setConfirmingDelete(false);
+      setConfirmation("");
+      onAccountDeleted();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete your account.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <section>
       <PageTitle
@@ -702,6 +707,24 @@ export function SettingsPage({
           </>
         )}
       </GlassPanel>
+      {user && <GlassPanel className="mt-4 rounded-2xl p-5">
+        <h3 className="font-semibold">Delete account</h3>
+        <p className="mt-1 text-sm text-muted-foreground">Permanently delete your account and posts. Direct messages are not deleted.</p>
+        {!confirmingDelete ? (
+          <Button variant="destructive" className="mt-4" onClick={() => setConfirmingDelete(true)}>Delete account</Button>
+        ) : (
+          <div className="mt-4">
+            <p className="text-sm">This cannot be undone. Type <strong>{user.username}</strong> to confirm.</p>
+            <label className="mt-3 block text-sm font-medium" htmlFor="delete-account-confirmation">Username</label>
+            <input id="delete-account-confirmation" className={`${inputClass} mt-1`} autoComplete="off" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} disabled={deleting} />
+            {deleteError && <p role="alert" className="mt-2 text-sm text-destructive">{deleteError}</p>}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button variant="destructive" disabled={deleting || confirmation !== user.username} onClick={() => void deleteAccount()}>{deleting ? "Deleting…" : "Permanently delete account"}</Button>
+              <Button variant="outline" disabled={deleting} onClick={() => { setConfirmingDelete(false); setConfirmation(""); setDeleteError(""); }}>Cancel</Button>
+            </div>
+          </div>
+        )}
+      </GlassPanel>}
     </section>
   );
 }

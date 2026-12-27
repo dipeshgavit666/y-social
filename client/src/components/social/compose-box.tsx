@@ -128,11 +128,10 @@ export function ComposeBox({ user, onSignIn, onPost }: { user: ApiUser | null; o
                   </svg>
                 </div>
               )}
-              <Button size="sm" disabled={!canPost || posting || !user} onClick={() => void submit()} className="gap-1.5">
+              <Button size="sm" disabled={posting || (Boolean(user) && !canPost)} onClick={() => { if (!user) onSignIn(); else void submit() }} className="gap-1.5">
                 <SparkleIcon weight="fill" className="size-3.5" />
                 {posting ? 'Posting…' : 'Post'}
               </Button>
-              {!user && <Button size="sm" variant="outline" onClick={onSignIn}>Sign in</Button>}
             </div>
           </div>
         </div>

@@ -10,10 +10,10 @@ import { ThemeToggle } from "@/components/theme-switcher";
 import { Feed } from "@/components/social/feed";
 import { RightRail } from "@/components/social/right-rail";
 import { SparkleIcon } from "@phosphor-icons/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, type ApiUser } from "@/lib/api";
 import { useLocation } from "react-router";
-import { BookmarksPage, ExplorePage, MessagesPage, NotificationsPage, ProfilePage, SettingsPage } from "@/pages/SocialPages";
+import { ExplorePage, MessagesPage, NotificationsPage, ProfilePage, SettingsPage } from "@/pages/SocialPages";
 import type { ApiPost } from "@/lib/api";
 
 function AuthDialog({ open, onClose, onSuccess }: { open: boolean; onClose: () => void; onSuccess: (user: ApiUser) => void }) {
@@ -51,14 +51,11 @@ function App() {
   const location = useLocation();
   const [user, setUser] = useState<ApiUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
-  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => { try { const value = JSON.parse(localStorage.getItem('ysocial.bookmarks.v1') ?? '[]'); return Array.isArray(value) ? value : [] } catch { return [] } });
-  const [knownPosts, setKnownPosts] = useState<ApiPost[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const pathParts = location.pathname.split('/').filter(Boolean);
   const page = pathParts[0] ?? 'home';
   const profileUsername = page === 'profile' && pathParts[1] ? decodeURIComponent(pathParts[1]) : undefined;
-  const title = ({ home: 'Home', explore: 'Explore', notifications: 'Notifications', messages: 'Messages', bookmarks: 'Bookmarks', profile: 'Profile', settings: 'Settings' } as Record<string, string>)[page] ?? 'Y Social';
-  const bookmarkedPosts = useMemo(() => knownPosts.filter(post => bookmarkedIds.includes(post._id)), [knownPosts, bookmarkedIds]);
+  const title = ({ home: 'Home', explore: 'Explore', notifications: 'Notifications', messages: 'Messages', profile: 'Profile', settings: 'Settings' } as Record<string, string>)[page] ?? 'Y Social';
 
   useEffect(() => { void api.me().then(({ user: nextUser }) => setUser(nextUser)).catch(() => setUser(null)); }, []);
   useEffect(() => {
@@ -70,11 +67,9 @@ function App() {
     return () => { live = false; window.clearInterval(id); };
   }, [user]);
   const clearNotificationBadge = useCallback(() => setUnreadNotifications(0), []);
-  useEffect(() => { void api.feed().then(({ posts }) => setKnownPosts(posts)).catch(() => undefined); const sync = () => { try { const value = JSON.parse(localStorage.getItem('ysocial.bookmarks.v1') ?? '[]'); setBookmarkedIds(Array.isArray(value) ? value : []) } catch { setBookmarkedIds([]) } }; window.addEventListener('ysocial:bookmarks', sync); return () => window.removeEventListener('ysocial:bookmarks', sync) }, []);
-  useEffect(() => { localStorage.setItem('ysocial.bookmarks.v1', JSON.stringify(bookmarkedIds)); }, [bookmarkedIds]);
 
   function toggleLike(post: ApiPost) {
-    void api.like(post._id).then(result => setKnownPosts(posts => posts.map(item => item._id === post._id ? { ...item, isLiked: result.isLiked, likesCount: result.likesCount } : item))).catch(() => undefined);
+    void api.like(post._id).catch(() => undefined);
   }
 
   async function signOut() {
@@ -107,8 +102,7 @@ function App() {
             {page === 'profile' && <ProfilePage key={location.pathname} username={profileUsername} user={user} onSignIn={() => setAuthOpen(true)} onLike={toggleLike} onUpdate={setUser} />}
             {page === 'messages' && <MessagesPage user={user} />}
             {page === 'notifications' && <NotificationsPage user={user} onRead={clearNotificationBadge} />}
-            {page === 'bookmarks' && <BookmarksPage posts={bookmarkedPosts} user={user} onLike={toggleLike} />}
-            {page === 'settings' && <SettingsPage user={user} onSignIn={() => setAuthOpen(true)} onSignOut={() => void signOut()} />}
+            {page === 'settings' && <SettingsPage user={user} onSignIn={() => setAuthOpen(true)} onSignOut={() => void signOut()} onAccountDeleted={() => setUser(null)} />}
           </div>
           {page === 'home' && <RightRail user={user} onSignIn={() => setAuthOpen(true)} />}
         </main>

@@ -104,6 +104,7 @@ export const api = {
       body: JSON.stringify({ email, username, password }),
     }),
   logout: () => request<void>("/v1/auth/logout", { method: "POST" }),
+  deleteAccount: () => request<void>("/v1/user/me", { method: "DELETE" }),
   feed: () => request<{ posts: ApiPost[] }>("/v1/posts/feed?limit=50"),
   followingFeed: () =>
     request<{ posts: ApiPost[] }>("/v1/posts/feed/following?limit=50"),

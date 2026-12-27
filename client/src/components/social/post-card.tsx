@@ -4,7 +4,6 @@ import {
   ChatCircleDotsIcon,
   HeartIcon,
   DotsThreeIcon,
-  BookmarkSimpleIcon,
 } from '@phosphor-icons/react'
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -13,7 +12,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
@@ -177,19 +175,12 @@ function TimeLeftRing({
   )
 }
 
-export function PostCard({ post, currentUser, onLike, onDelete, bookmarked = false, onBookmark }: { post: ApiPost; currentUser: ApiUser | null; onLike: () => void; onDelete: () => void; bookmarked?: boolean; onBookmark?: () => void }) {
-  const [localBookmarked, setLocalBookmarked] = useState(() => { try { return (JSON.parse(localStorage.getItem('ysocial.bookmarks.v1') ?? '[]') as string[]).includes(post._id) } catch { return false } })
+export function PostCard({ post, currentUser, onLike, onDelete }: { post: ApiPost; currentUser: ApiUser | null; onLike: () => void; onDelete?: () => void }) {
   const [showReplies, setShowReplies] = useState(false)
   const [replies, setReplies] = useState<ApiPost[]>([])
   const [replyText, setReplyText] = useState('')
   const [replyError, setReplyError] = useState('')
   const [sendingReply, setSendingReply] = useState(false)
-  const isBookmarked = bookmarked || localBookmarked
-  function toggleBookmark() {
-    const ids = (() => { try { return JSON.parse(localStorage.getItem('ysocial.bookmarks.v1') ?? '[]') as string[] } catch { return [] } })()
-    const next = ids.includes(post._id) ? ids.filter(id => id !== post._id) : [...ids, post._id]
-    localStorage.setItem('ysocial.bookmarks.v1', JSON.stringify(next)); setLocalBookmarked(next.includes(post._id)); onBookmark?.(); window.dispatchEvent(new Event('ysocial:bookmarks'))
-  }
   async function toggleReplies() {
     const next = !showReplies; setShowReplies(next)
     if (next && replies.length === 0 && post.repliesCount > 0) {
@@ -229,13 +220,10 @@ export function PostCard({ post, currentUser, onLike, onDelete, bookmarked = fal
             <Link to={`/profile/${author.handle}`} className="truncate font-semibold text-foreground hover:underline">
               {author.name}
             </Link>
-            <Link to={`/profile/${author.handle}`} className="truncate text-muted-foreground hover:underline">
-              @{author.handle}
-            </Link>
             <span className="text-muted-foreground">·</span>
             <time className="shrink-0 text-muted-foreground" dateTime={post.createdAt}>{postTime(post.createdAt)}</time>
 
-            <DropdownMenu>
+            {isOwner && onDelete && <DropdownMenu>
               <DropdownMenuTrigger
                 render={
                   <Button
@@ -249,13 +237,9 @@ export function PostCard({ post, currentUser, onLike, onDelete, bookmarked = fal
                 <DotsThreeIcon weight="bold" className="size-4" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={toggleBookmark}>
-                  <BookmarkSimpleIcon weight={isBookmarked ? 'fill' : 'regular'} />
-                  {isBookmarked ? 'Remove bookmark' : 'Bookmark'}
-                </DropdownMenuItem>
-                {isOwner && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onClick={onDelete}>Delete post</DropdownMenuItem></>}
+                <DropdownMenuItem variant="destructive" onClick={onDelete}>Delete post</DropdownMenuItem>
               </DropdownMenuContent>
-            </DropdownMenu>
+            </DropdownMenu>}
           </div>
 
           {post.content && <p className="mt-1.5 text-[15px] leading-relaxed whitespace-pre-wrap text-foreground/90">{post.content}</p>}
