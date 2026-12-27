@@ -6,14 +6,12 @@ import app from "./app";
 import { connectDB } from "./config/db";
 import { verifyAccessToken } from "./middlewares/auth.middleware";
 import { addMessageSocket } from "./services/message-sockets.service";
-import { closeRedis, initializeRedis } from "./services/redis.service";
 import { closeFeedDistributionQueue, initializeFeedDistributionQueue } from "./services/feed-queue.service";
 
 async function startServer() {
   try {
     await connectDB();
     console.log("MongoDB connected successfully! Starting server...");
-    await initializeRedis();
     await initializeFeedDistributionQueue();
     const PORT =
       Number(process.env.X_ZOHO_CATALYST_LISTEN_PORT ?? process.env.PORT) || 9000;
@@ -71,7 +69,6 @@ async function startServer() {
       server.close(async (err) => {
         try {
           await closeFeedDistributionQueue();
-          await closeRedis();
           await mongoose.disconnect();
           console.log("Server and MongoDB closed");
           process.exit(err ? 1 : exitCode);
