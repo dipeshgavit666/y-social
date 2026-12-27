@@ -69,7 +69,7 @@ export function AppSidebar({ user, notificationCount = 0, onSignIn, onSignOut }:
                     render={<a href={item.title === 'Profile' && user ? `/profile/${user.username}` : item.url} onClick={(event) => { event.preventDefault(); navigate(item.title === 'Profile' && user ? `/profile/${user.username}` : item.url) }} />}
                     tooltip={item.title}
                     isActive={item.url === '/' ? location.pathname === '/' : location.pathname.startsWith(item.url)}
-                    className="rounded-full md:h-12 md:gap-4 md:px-3 md:text-base md:[&_svg]:size-6 group-data-[collapsible=icon]:[&_svg]:size-4"
+                    className="rounded-full md:h-12 md:gap-4 md:px-3 md:text-base md:[&_svg]:size-6 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-1!"
                   >
                     <Icon weight="regular" />
                     <span className="group-data-[collapsible=icon]:hidden">
