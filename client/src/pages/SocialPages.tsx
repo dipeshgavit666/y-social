@@ -10,8 +10,8 @@ import {
   WifiHighIcon,
   WifiSlashIcon,
 } from "@phosphor-icons/react";
-import { api, postTime, type ApiConversation, type ApiDirectMessage, type ApiFollowUser, type ApiNotification, type ApiPost, type ApiProfile, type ApiSearchUser, type ApiUser } from "@/lib/api";
-import { PostCard } from "@/components/social/post-card";
+import { api, postTime, replyAsPost, type ApiConversation, type ApiDirectMessage, type ApiFollowUser, type ApiNotification, type ApiPost, type ApiProfile, type ApiReply, type ApiSearchUser, type ApiUser } from "@/lib/api";
+import { PostCard, ReplyCard } from "@/components/social/post-card";
 import { GlassPanel } from "@/components/social/glass-panel";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -20,6 +20,7 @@ import { ChatComposer, ChatComposerField } from "@/components/chat-composer";
 import { Bubble, BubbleText } from "@/components/chat-bubble";
 import { Message, MessageAvatar, MessageContent, MessageHeader } from "@/components/chat-message";
 import { useChatScroll } from "@/components/chat-scroll";
+import { cn } from "@/lib/utils";
 
 const inputClass =
   "h-10 w-full rounded-xl border border-input bg-background/60 px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -139,18 +140,23 @@ export function ProfilePage({
   username: routeUsername,
   user,
   onSignIn,
-  onLike,
   onUpdate,
 }: {
   username?: string;
   user: ApiUser | null;
   onSignIn: () => void;
-  onLike: (post: ApiPost) => void;
   onUpdate: (u: ApiUser) => void;
 }) {
   const username = routeUsername ?? user?.username;
   const [profile, setProfile] = useState<ApiProfile | null>(null);
   const [posts, setPosts] = useState<ApiPost[]>([]);
+  const [profileTab, setProfileTab] = useState<"posts" | "replies">("posts");
+  const [profileReplies, setProfileReplies] = useState<ApiReply[]>([]);
+  const [profileReplyPage, setProfileReplyPage] = useState(0);
+  const [profileRepliesMore, setProfileRepliesMore] = useState(false);
+  const [profileRepliesLoading, setProfileRepliesLoading] = useState(false);
+  const [profileRepliesError, setProfileRepliesError] = useState("");
+  const [profilePostError, setProfilePostError] = useState("");
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
   const [bio, setBio] = useState("");
@@ -179,7 +185,7 @@ export function ProfilePage({
         if (live) {
           setProfile(p);
           setBio(p.user.bio ?? "");
-          setPosts(result.posts);
+          setPosts(result.posts.filter(post => new Date(post.createdAt).getTime() > Date.now() - 24 * 60 * 60 * 1000).map(post => replyAsPost(post, user?.id)));
         }
       })
       .catch(
@@ -190,7 +196,7 @@ export function ProfilePage({
     return () => {
       live = false;
     };
-  }, [username]);
+  }, [username, user?.id]);
   if (!username)
     return (
       <Empty
@@ -206,6 +212,31 @@ export function ProfilePage({
     );
   if (!profile) return <div className={panelClass}>Loading profile…</div>;
   const p = profile;
+  async function loadProfileReplies(page: number) {
+    setProfileRepliesLoading(true);
+    setProfileRepliesError("");
+    try {
+      const result = await api.userReplies(p.user.username, page);
+      const active = result.replies.filter(reply => new Date(reply.createdAt).getTime() > Date.now() - 24 * 60 * 60 * 1000);
+      setProfileReplies(current => {
+        if (page === 1) return active;
+        const seen = new Set(current.map(reply => reply._id));
+        return [...current, ...active.filter(reply => !seen.has(reply._id))];
+      });
+      setProfileReplyPage(result.pagination.page);
+      setProfileRepliesMore(result.pagination.hasMore);
+    } catch (err) {
+      setProfileRepliesError(err instanceof Error ? err.message : "Could not load replies.");
+    } finally { setProfileRepliesLoading(false); }
+  }
+  async function likeProfilePost(post: ApiPost) {
+    if (!user) { onSignIn(); return; }
+    try {
+      const result = await api.like(post._id);
+      setPosts(current => current.map(item => item._id === post._id ? { ...item, likesCount: result.likesCount, isLiked: result.isLiked } : item));
+      setProfilePostError("");
+    } catch (err) { setProfilePostError(err instanceof Error ? err.message : "Could not update like."); }
+  }
   async function follow() {
     if (!user) return onSignIn();
     setFollowBusy(true);
@@ -334,15 +365,19 @@ export function ProfilePage({
         {listType && <div className="mt-3 rounded-2xl border border-border/60 bg-background/50 p-3"><p className="mb-2 text-sm font-semibold capitalize">{listType}</p>{connectionsLoading ? <p className="py-3 text-center text-sm text-muted-foreground">Loading…</p> : connectionsError ? <p role="alert" className="py-3 text-sm text-destructive">{connectionsError}</p> : connectionUsers.length ? <div className="max-h-64 divide-y divide-border/50 overflow-y-auto">{connectionUsers.map((person) => <Link key={person._id} to={`/profile/${person.username}`} className="flex items-center gap-3 py-2 hover:bg-muted/40"><Avatar size="sm"><AvatarImage src={person.profilePicture} /><AvatarFallback>{person.username.slice(0, 2).toUpperCase()}</AvatarFallback></Avatar><span className="text-sm font-medium">@{person.username}</span></Link>)}</div> : <p className="py-3 text-center text-sm text-muted-foreground">No {listType} yet.</p>}</div>}
         </div>
       </div>
-      <div className="mb-3 mt-6 flex items-center justify-between"><h3 className="font-montserrat text-base font-semibold">Posts</h3><span className="text-xs text-muted-foreground">Recent activity</span></div>
-      {posts.length ? (
+      <div className="mb-3 mt-6 flex gap-4 border-b border-border/60" aria-label="Profile activity">
+        <button type="button" aria-pressed={profileTab === "posts"} className={cn("px-2 py-3 text-sm", profileTab === "posts" && "border-b-2 border-primary font-semibold")} onClick={() => setProfileTab("posts")}>Posts</button>
+        <button type="button" aria-pressed={profileTab === "replies"} className={cn("px-2 py-3 text-sm", profileTab === "replies" && "border-b-2 border-primary font-semibold")} onClick={() => { setProfileTab("replies"); if (!profileReplyPage && !profileRepliesLoading) void loadProfileReplies(1); }}>Replies</button>
+      </div>
+      {profileTab === "posts" && (posts.length ? (
         <div className="flex flex-col gap-3">
+          {profilePostError && <p role="alert" className="text-sm text-destructive">{profilePostError}</p>}
           {posts.map((post) => (
             <PostCard
               key={post._id}
               post={post}
               currentUser={user}
-              onLike={() => onLike(post)}
+              onLike={() => void likeProfilePost(post)}
             />
           ))}
         </div>
@@ -351,7 +386,17 @@ export function ProfilePage({
           title="No posts yet"
           body="Posts shared by this account will show up here."
         />
-      )}
+      ))}
+      {profileTab === "replies" && <div className="flex flex-col gap-3">
+        {profileReplies.map(reply => <div key={reply._id}>
+          {reply.parentPost && typeof reply.parentPost === "object" && <p className="mb-2 text-xs text-muted-foreground">Replying to {reply.parentPost.owner?.username ? <Link className="text-primary hover:underline" to={`/profile/${reply.parentPost.owner.username}`}>@{reply.parentPost.owner.username}</Link> : "a post"}{reply.parentPost.content ? `: ${reply.parentPost.content}` : ""}</p>}
+          <ReplyCard reply={reply} currentUser={user} onDeleted={() => { setProfileReplies(current => current.filter(item => item._id !== reply._id)); void loadProfileReplies(1); }} />
+        </div>)}
+        {profileRepliesLoading && <p className="text-sm text-muted-foreground">Loading replies…</p>}
+        {profileRepliesError && <p role="alert" className="text-sm text-destructive">{profileRepliesError} <button className="underline" onClick={() => void loadProfileReplies(profileReplyPage || 1)}>Retry</button></p>}
+        {!profileRepliesLoading && !profileRepliesError && profileReplyPage > 0 && profileReplies.length === 0 && <Empty title="No replies yet" body="Recent replies from this account will appear here." />}
+        {profileRepliesMore && <Button variant="outline" disabled={profileRepliesLoading} onClick={() => void loadProfileReplies(profileReplyPage + 1)}>Load more replies</Button>}
+      </div>}
     </section>
   );
 }

@@ -21,9 +21,20 @@ export type ApiPost = {
     profilePicture?: string;
   };
   likesCount: number;
-  repliesCount: number;
+  repliesCount?: number;
   isLiked: boolean;
 };
+
+type Pagination = { page: number; limit: number; total: number; totalPages: number; hasMore: boolean };
+export type ApiReply = Omit<ApiPost, "likesCount" | "repliesCount" | "isLiked"> & {
+  likes?: string[];
+  parentPost?: { _id: string; content?: string; owner?: { username: string } } | string | null;
+};
+
+export function replyAsPost(reply: ApiReply, userId?: string): ApiPost {
+  const likes = reply.likes ?? [];
+  return { ...reply, likesCount: likes.length, repliesCount: undefined, isLiked: !!userId && likes.some(id => String(id) === userId) };
+}
 
 export type ApiProfile = {
   user: ApiUser;
@@ -129,9 +140,11 @@ export const api = {
   profile: (username: string) =>
     request<ApiProfile>(`/v1/user/${encodeURIComponent(username)}`),
   userPosts: (username: string) =>
-    request<{ posts: ApiPost[] }>(
+    request<{ posts: ApiReply[] }>(
       `/v1/user/${encodeURIComponent(username)}/posts?limit=50`,
     ),
+  userReplies: (username: string, page = 1) =>
+    request<{ replies: ApiReply[]; pagination: Pagination }>(`/v1/user/${encodeURIComponent(username)}/replies?page=${page}&limit=50`),
   follow: (username: string, isFollowing: boolean) =>
     request<{ isFollowing: boolean }>(
       `/v1/user/${encodeURIComponent(username)}/follow`,
@@ -149,10 +162,10 @@ export const api = {
   },
   followers: (username: string) => request<{ followers: ApiFollowUser[] }>(`/v1/user/${encodeURIComponent(username)}/followers?limit=50`),
   following: (username: string) => request<{ following: ApiFollowUser[] }>(`/v1/user/${encodeURIComponent(username)}/following?limit=50`),
-  replies: (postId: string) =>
-    request<{ replies: ApiPost[] }>(`/v1/posts/${postId}/replies?limit=50`),
+  replies: (postId: string, page = 1) =>
+    request<{ replies: ApiReply[]; pagination: Pagination }>(`/v1/posts/${postId}/replies?page=${page}&limit=50`),
   createReply: (postId: string, content: string) =>
-    request<{ reply: ApiPost }>(`/v1/posts/${postId}/replies`, {
+    request<{ reply: ApiReply }>(`/v1/posts/${postId}/replies`, {
       method: "POST",
       body: JSON.stringify({ content }),
     }),

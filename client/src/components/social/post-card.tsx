@@ -17,8 +17,8 @@ import {
 import { cn } from '@/lib/utils'
 
 import { GlassPanel } from './glass-panel'
-import type { ApiPost, ApiUser } from '@/lib/api'
-import { api, postTime } from '@/lib/api'
+import type { ApiPost, ApiReply, ApiUser } from '@/lib/api'
+import { api, postTime, replyAsPost } from '@/lib/api'
 import { Textarea } from '@/components/ui/textarea'
 
 const POST_LIFETIME_MS = 24 * 60 * 60 * 1000
@@ -175,23 +175,41 @@ function TimeLeftRing({
   )
 }
 
-export function PostCard({ post, currentUser, onLike, onDelete }: { post: ApiPost; currentUser: ApiUser | null; onLike: () => void; onDelete?: () => void }) {
+export function PostCard({ post, currentUser, onLike, onDelete, compact = false }: { post: ApiPost; currentUser: ApiUser | null; onLike: () => void; onDelete?: () => void; compact?: boolean }) {
   const [showReplies, setShowReplies] = useState(false)
-  const [replies, setReplies] = useState<ApiPost[]>([])
+  const [replies, setReplies] = useState<ApiReply[]>([])
+  const [replyCount, setReplyCount] = useState<number | undefined>(post.repliesCount)
+  const [replyPage, setReplyPage] = useState(0)
+  const [hasMoreReplies, setHasMoreReplies] = useState(false)
+  const [loadingReplies, setLoadingReplies] = useState(false)
   const [replyText, setReplyText] = useState('')
   const [replyError, setReplyError] = useState('')
   const [sendingReply, setSendingReply] = useState(false)
+  useEffect(() => { setReplyCount(post.repliesCount) }, [post._id, post.repliesCount])
+  async function loadReplies(page: number) {
+    setLoadingReplies(true); setReplyError('')
+    try {
+      const result = await api.replies(post._id, page)
+      setReplies(current => {
+        if (page === 1) return result.replies
+        const seen = new Set(current.map(reply => reply._id))
+        return [...current, ...result.replies.filter(reply => !seen.has(reply._id))]
+      })
+      setReplyCount(result.pagination.total)
+      setReplyPage(result.pagination.page)
+      setHasMoreReplies(result.pagination.hasMore)
+    } catch (error) { setReplyError(error instanceof Error ? error.message : 'Could not load replies.') }
+    finally { setLoadingReplies(false) }
+  }
   async function toggleReplies() {
     const next = !showReplies; setShowReplies(next)
-    if (next && replies.length === 0 && post.repliesCount > 0) {
-      try { const result = await api.replies(post._id); setReplies(result.replies) } catch (error) { setReplyError(error instanceof Error ? error.message : 'Could not load replies.') }
-    }
+    if (next && replyPage === 0 && !loadingReplies) await loadReplies(1)
   }
   async function sendReply() {
     if (!currentUser) { setReplyError('Sign in to reply.'); return }
     if (!replyText.trim()) return
     setSendingReply(true); setReplyError('')
-    try { const result = await api.createReply(post._id, replyText.trim()); setReplies(current => [result.reply, ...current]); setReplyText('') }
+    try { const result = await api.createReply(post._id, replyText.trim()); setReplies(current => [result.reply, ...current.filter(reply => reply._id !== result.reply._id)]); setReplyCount(current => (current ?? 0) + 1); setReplyText('') }
     catch (error) { setReplyError(error instanceof Error ? error.message : 'Could not send reply.') }
     finally { setSendingReply(false) }
   }
@@ -205,8 +223,7 @@ export function PostCard({ post, currentUser, onLike, onDelete }: { post: ApiPos
   const createdAt = new Date(post.createdAt).getTime()
   const isOwner = currentUser?.id === post.owner._id
 
-  return (
-    <GlassPanel as="article" interactive className="rounded-2xl px-4 py-4 sm:px-5">
+  const content = (
       <header className="flex items-start gap-3">
         <AvatarBubble
           name={author.name}
@@ -249,7 +266,7 @@ export function PostCard({ post, currentUser, onLike, onDelete }: { post: ApiPos
             <ActionButton
               icon={<ChatCircleDotsIcon />}
               label="Reply"
-              count={formatCount(post.repliesCount)}
+              count={replyCount === undefined ? undefined : formatCount(replyCount)}
               hoverClass="hover:text-sky-500 hover:bg-sky-500/10"
               onClick={() => void toggleReplies()}
             />
@@ -264,16 +281,36 @@ export function PostCard({ post, currentUser, onLike, onDelete }: { post: ApiPos
             />
             <TimeLeftRing createdAt={createdAt} lifetimeMs={POST_LIFETIME_MS} />
           </div>
-          {showReplies && <div className="mt-3 border-t border-border/60 pt-3">
-            <div className="flex flex-col gap-2">{replies.map(reply => <div key={reply._id} className="rounded-xl bg-muted/50 px-3 py-2"><span className="text-xs font-semibold">@{reply.owner.username}</span><p className="mt-1 whitespace-pre-wrap text-sm">{reply.content}</p></div>)}</div>
-            {post.repliesCount > replies.length && <button className="mt-2 text-xs text-primary hover:underline" onClick={() => void api.replies(post._id).then(result => setReplies(result.replies)).catch(error => setReplyError(error instanceof Error ? error.message : 'Could not load replies.'))}>Load replies</button>}
-            <div className="mt-3 flex items-end gap-2"><Textarea value={replyText} onChange={event => setReplyText(event.target.value)} maxLength={3000} placeholder={currentUser ? 'Write a reply…' : 'Sign in to reply'} className="min-h-10 flex-1"/><Button size="sm" disabled={!replyText.trim() || sendingReply} onClick={() => void sendReply()}>{sendingReply ? 'Sending…' : 'Reply'}</Button></div>
+          {showReplies && <div className={cn('mt-3 border-t border-border/50 pt-2', compact && '-ml-7 border-t-0 border-l border-border/60 pl-3 pt-0')}>
+            <div className="divide-y divide-border/40">{replies.map(reply => <ReplyCard key={reply._id} reply={reply} currentUser={currentUser} onDeleted={() => { setReplies(current => current.filter(item => item._id !== reply._id)); setReplyCount(current => current === undefined ? undefined : Math.max(0, current - 1)); void loadReplies(1) }} />)}</div>
+            {loadingReplies && <p className="mt-2 text-xs text-muted-foreground">Loading replies…</p>}
+            {hasMoreReplies && <button className="mt-2 text-xs text-primary hover:underline disabled:opacity-50" disabled={loadingReplies} onClick={() => void loadReplies(replyPage + 1)}>Load more replies</button>}
+            <div className="mt-3 flex items-end gap-2"><Textarea value={replyText} onChange={event => setReplyText(event.target.value)} maxLength={3000} placeholder={currentUser ? 'Write a reply…' : 'Sign in to reply'} className="min-h-10 flex-1"/><Button size="sm" disabled={!replyText.trim() || sendingReply || loadingReplies || replyPage === 0} onClick={() => void sendReply()}>{sendingReply ? 'Sending…' : 'Reply'}</Button></div>
             {replyError && <p role="alert" className="mt-2 text-xs text-destructive">{replyError}</p>}
+            {replyError && replyPage === 0 && <button className="mt-1 text-xs text-primary underline" disabled={loadingReplies} onClick={() => void loadReplies(1)}>Retry loading replies</button>}
           </div>}
         </div>
       </header>
-    </GlassPanel>
   )
+  return compact
+    ? <article className="min-w-0 py-3">{content}</article>
+    : <GlassPanel as="article" interactive className="rounded-2xl px-4 py-4 sm:px-5">{content}</GlassPanel>
+}
+
+export function ReplyCard({ reply, currentUser, onDeleted }: { reply: ApiReply; currentUser: ApiUser | null; onDeleted: () => void }) {
+  const [post, setPost] = useState(() => replyAsPost(reply, currentUser?.id))
+  const [error, setError] = useState('')
+  useEffect(() => { setPost(replyAsPost(reply, currentUser?.id)) }, [reply, currentUser?.id])
+  async function like() {
+    if (!currentUser) { setError('Sign in to like a reply.'); return }
+    try { const result = await api.like(reply._id); setPost(current => ({ ...current, likesCount: result.likesCount, isLiked: result.isLiked })); setError('') }
+    catch (err) { setError(err instanceof Error ? err.message : 'Could not like this reply.') }
+  }
+  async function remove() {
+    try { await api.deletePost(reply._id); onDeleted() }
+    catch (err) { setError(err instanceof Error ? err.message : 'Could not delete this reply.') }
+  }
+  return <div className="min-w-0"><PostCard post={post} currentUser={currentUser} onLike={() => void like()} onDelete={currentUser?.id === reply.owner._id ? () => void remove() : undefined} compact />{error && <p role="alert" className="mt-1 text-xs text-destructive">{error}</p>}</div>
 }
 
 export { AvatarBubble }

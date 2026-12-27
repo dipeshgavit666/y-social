@@ -99,7 +99,7 @@ function App() {
           <div className="mx-auto w-full max-w-xl flex-1 lg:mx-0">
             {page === 'home' && <Feed user={user} onSignIn={() => setAuthOpen(true)} />}
             {page === 'explore' && <ExplorePage user={user} onSignIn={() => setAuthOpen(true)} onLike={toggleLike} />}
-            {page === 'profile' && <ProfilePage key={location.pathname} username={profileUsername} user={user} onSignIn={() => setAuthOpen(true)} onLike={toggleLike} onUpdate={setUser} />}
+            {page === 'profile' && <ProfilePage key={location.pathname} username={profileUsername} user={user} onSignIn={() => setAuthOpen(true)} onUpdate={setUser} />}
             {page === 'messages' && <MessagesPage user={user} />}
             {page === 'notifications' && <NotificationsPage user={user} onRead={clearNotificationBadge} />}
             {page === 'settings' && <SettingsPage user={user} onSignIn={() => setAuthOpen(true)} onSignOut={() => void signOut()} onAccountDeleted={() => setUser(null)} />}
